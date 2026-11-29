@@ -1,6 +1,7 @@
 param(
-    [ValidateSet('info', 'build', 'editor', 'game')]
-    [string]$Action = 'info'
+    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox')]
+    [string]$Action = 'info',
+    [string]$Map = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -65,6 +66,11 @@ Write-Host "Engine:  $engine"
 Write-Host "Version: $version"
 Write-Host "Action:  $Action"
 
+if ($Map -and ($Action -notin @('editor', 'game') -or $Map -notmatch '^/Game/[A-Za-z0-9_/]+$')) {
+    throw 'Map must be a /Game/... package path and is only supported for editor/game.'
+}
+$mapArg = if ($Map) { ' ' + $Map } else { '' }
+
 switch ($Action) {
     'info' { exit 0 }
     'build' {
@@ -77,9 +83,29 @@ switch ($Action) {
         Write-Host 'BUILD OK'
     }
     'editor' {
-        Start-Process -FilePath $editor -ArgumentList ('"{0}"' -f $project) -WorkingDirectory (Split-Path -Parent $project)
+        Start-Process -FilePath $editor -ArgumentList (('"{0}"' -f $project) + $mapArg) -WorkingDirectory (Split-Path -Parent $project)
     }
     'game' {
-        Start-Process -FilePath $editor -ArgumentList ('"{0}" -game -log' -f $project) -WorkingDirectory (Split-Path -Parent $project)
+        Start-Process -FilePath $editor -ArgumentList (('"{0}"' -f $project) + $mapArg + ' -game -log') -WorkingDirectory (Split-Path -Parent $project)
+    }
+    'sandbox' {
+        if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {
+            throw 'Close Unreal Editor before generating a map.'
+        }
+        $projectDir = Split-Path -Parent $project
+        $cmdEditor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+        $script = Join-Path $PSScriptRoot 'Editor\build_sandbox.py'
+        $marker = Join-Path $projectDir 'Saved\Automation\UE00B.ok'
+        $mapFile = Join-Path $projectDir 'Content\Sandbox\Lvl_Sandbox.umap'
+        if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+        if (Test-Path -LiteralPath $mapFile) {
+            throw 'Lvl_Sandbox already exists. Refusing to overwrite it.'
+        }
+        $editorArgs = '"{0}" -ExecutePythonScript="{1}" -unattended -nosplash -NoSound -stdout -FullStdOutLogOutput' -f $project, $script
+        $process = Start-Process -FilePath $cmdEditor -ArgumentList $editorArgs -WorkingDirectory $projectDir -Wait -PassThru -NoNewWindow
+        if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $marker) -or -not (Test-Path -LiteralPath $mapFile)) {
+            throw "Sandbox generation failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
+        }
+        Write-Host 'SANDBOX OK: /Game/Sandbox/Lvl_Sandbox'
     }
 }
