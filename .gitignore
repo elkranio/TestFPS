@@ -1,0 +1,27 @@
+
+# Unreal Engine generated files
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+
+# IDE
+/.vs/
+/.vscode/
+/.idea/
+*.sln
+*.suo
+*.VC.db
+*.VC.opendb
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.code-workspace
+
+# Plugin generated files
+/Plugins/**/Intermediate/
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
