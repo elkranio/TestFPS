@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove', 'items', 'tree')]
+    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove', 'items', 'tree', 'stove-fx')]
     [string]$Action = 'info',
     [string]$Map = ''
 )
@@ -128,6 +128,22 @@ switch ($Action) {
             throw "Asset import failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
         }
         if ($Action -eq 'tree') { Write-Host 'TREE OK: /Game/Shard/Lvl_Shard' } elseif ($Action -eq 'items') { Write-Host 'ITEMS OK: /Game/Shard/Lvl_Shard' } elseif ($Action -eq 'stove') { Write-Host 'STOVE OK: /Game/Shard/Lvl_Shard' } elseif ($Action -eq 'shade') { Write-Host 'SHADE OK: /Game/Shard/Lvl_Shard' } elseif ($Action -eq 'hut-interactions') { Write-Host 'HUT INTERACTIONS OK: /Game/Shard/Lvl_Shard' } else { Write-Host 'HUT OK: /Game/Shard/Lvl_Shard' }
+    }
+    'stove-fx' {
+        if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {
+            throw 'Close Unreal Editor before installing stove FX.'
+        }
+        $projectDir = Split-Path -Parent $project
+        $cmdEditor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+        $script = Join-Path $PSScriptRoot 'Editor\setup_stove_fx.py'
+        $marker = Join-Path $projectDir 'Saved\Automation\StoveFX\unreal.ok'
+        if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+        $editorArgs = '"{0}" -ExecutePythonScript="{1}" -unattended -nosplash -NoSound -stdout -FullStdOutLogOutput' -f $project, $script
+        $process = Start-Process -FilePath $cmdEditor -ArgumentList $editorArgs -WorkingDirectory $projectDir -Wait -PassThru -NoNewWindow
+        if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $marker)) {
+            throw "Stove FX installation failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
+        }
+        Write-Host 'STOVE FX OK: /Game/Shard/Lvl_Shard'
     }
     { $_ -in @('sandbox', 'shard') } {
         if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {

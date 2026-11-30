@@ -3,6 +3,7 @@
 #include "NativeFPSPlayerController.h"
 #include "NativePickup.h"
 #include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -37,6 +38,15 @@ ANativeStove::ANativeStove()
     FuelDetail = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FuelDetail"));
     SetupMesh(FuelDetail, GetRootComponent());
     FuelDetail->SetVisibility(false);
+    FireLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("FireLight"));
+    FireLight->SetupAttachment(GetRootComponent());
+    FireLight->SetMobility(EComponentMobility::Movable);
+    FireLight->SetIntensityUnits(ELightUnits::Lumens);
+    FireLight->SetIntensity(0.f);
+    FireLight->SetAttenuationRadius(420.f);
+    FireLight->SetLightColor(FLinearColor(1.f,.37f,.10f));
+    FireLight->SetCastShadows(true);
+    FireLight->SetVisibility(false);
     BodyCollision = CreateDefaultSubobject<UBoxComponent>(TEXT("StoveCollision"));
     BodyCollision->SetupAttachment(GetRootComponent());
     BodyCollision->SetBoxExtent(FVector(76,76,78));
@@ -105,6 +115,8 @@ void ANativeStove::BeginPlay()
     FuelMain->SetRelativeScale3D(FVector(.90));
     FuelDetail->SetRelativeScale3D(FVector(.90));
     bHasFirewood = false;
+    bBurning = false;
+    FireLight->SetRelativeLocation(LocalFront*82.0+FVector(0,0,81));
     FuelMain->SetVisibility(false);
     FuelDetail->SetVisibility(false);
     bReady = true;
@@ -155,12 +167,21 @@ bool ANativeStove::TryLoadFirewood(const ANativePickup* Item, ANativeFPSPlayerCo
     return true;
 }
 
-void ANativeStove::TryUseMatches(ANativeFPSPlayerController* Player)
+bool ANativeStove::TryUseMatches(ANativeFPSPlayerController* Player)
 {
-    if (!bReady || !IsValid(Player)) return;
+    if (!bReady || !IsValid(Player)) return false;
     if (!IsFireboxOpen()) Player->ShowInteractionNotice(TEXT("Open the stove door first."));
     else if (!bHasFirewood) Player->ShowInteractionNotice(TEXT("Add firewood first."));
-    else Player->ShowInteractionNotice(TEXT("Firewood ready. Ignition not available yet."));
+    else if (bBurning) Player->ShowInteractionNotice(TEXT("The fire is already burning."));
+    else
+    {
+        bBurning = true;
+        StartFireFX();
+        SetActorTickEnabled(true);
+        Player->ShowInteractionNotice(TEXT("Fire lit."));
+        return true;
+    }
+    return false;
 }
 
 FString ANativeStove::GetPrompt(const ANativeFPSCharacter* Pawn) const
@@ -202,6 +223,12 @@ void ANativeStove::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!bReady) { SetActorTickEnabled(false); return; }
+    if (bBurning) UpdateFireFX(DeltaSeconds);
+    if (FMath::IsNearlyEqual(Angle,Goal,.01f))
+    {
+        if (!bBurning) SetActorTickEnabled(false);
+        return;
+    }
     float Remaining = FMath::Min(DeltaSeconds,.1f);
     while (Remaining>KINDA_SMALL_NUMBER)
     {
@@ -210,7 +237,7 @@ void ANativeStove::Tick(float DeltaSeconds)
         if (!IsSwingClear(Next)) return; // wait for player to clear swing, never trap them
         Angle = Next;
         Hinge->SetRelativeRotation(FRotator(0,-Angle,0));
-        if (FMath::IsNearlyEqual(Angle,Goal,.01f)) { SetActorTickEnabled(false); return; }
+        if (FMath::IsNearlyEqual(Angle,Goal,.01f)) { if (!bBurning) SetActorTickEnabled(false); return; }
         Remaining -= Step;
     }
 }

@@ -9,8 +9,12 @@ class UBoxComponent;
 class UPrimitiveComponent;
 class USceneComponent;
 class UStaticMeshComponent;
+class UStaticMesh;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
+class UPointLightComponent;
 
-// Door motion is independent of the fuel state. Ignition follows in UE-04C.
+// Door motion is independent of fuel and ignition.
 UCLASS(NotBlueprintable, meta=(DisplayName="Hut Stove"))
 class TESTFPS_API ANativeStove : public ANativeInteractable
 {
@@ -33,7 +37,20 @@ public:
     bool IsItemUseTarget(const UPrimitiveComponent* Component) const;
     bool HasFirewood() const { return bHasFirewood; }
     bool TryLoadFirewood(const ANativePickup* Item, ANativeFPSPlayerController* Player);
-    void TryUseMatches(ANativeFPSPlayerController* Player);
+    bool IsBurning() const { return bBurning; }
+    bool TryUseMatches(ANativeFPSPlayerController* Player);
+    UPROPERTY(EditAnywhere, Category="Stove|Fire FX")
+    TObjectPtr<UStaticMesh> FXPlane;
+    UPROPERTY(EditAnywhere, Category="Stove|Fire FX")
+    TObjectPtr<UMaterialInterface> FlameMaterial;
+    UPROPERTY(EditAnywhere, Category="Stove|Fire FX")
+    TObjectPtr<UMaterialInterface> ChimneySmokeMaterial;
+    UPROPERTY(EditAnywhere, Category="Stove|Fire FX")
+    FVector ChimneyOutlet = FVector(0,0,570);
+    UPROPERTY(EditAnywhere, Category="Stove|Fire FX", meta=(ClampMin="0"))
+    float FireLightLumens = 450.f;
+    UPROPERTY(EditAnywhere, Category="Stove|Fire FX", meta=(ClampMin="0", ClampMax="1"))
+    float ChimneySmokeOpacity = .55f;
     virtual FString GetPrompt(const ANativeFPSCharacter* Pawn) const override;
     virtual void Interact(ANativeFPSPlayerController* Player) override;
     virtual void SetFocused(bool bFocused) override;
@@ -46,6 +63,20 @@ private:
     UPROPERTY(VisibleAnywhere, Category="Stove|Fuel")
     TObjectPtr<UStaticMeshComponent> FuelDetail;
     bool bHasFirewood = false;
+    bool bBurning = false;
+    UPROPERTY(VisibleAnywhere, Category="Stove|Fire FX")
+    TObjectPtr<UPointLightComponent> FireLight;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMeshComponent>> Flames;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UMaterialInstanceDynamic>> FlameMIDs;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMeshComponent>> SmokePuffs;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UMaterialInstanceDynamic>> SmokeMIDs;
+    float BurnAge = 0.f;
+    void StartFireFX();
+    void UpdateFireFX(float DeltaSeconds);
     UPROPERTY(VisibleAnywhere, Category="Stove")
     TObjectPtr<USceneComponent> Hinge;
     UPROPERTY(VisibleAnywhere, Category="Stove")

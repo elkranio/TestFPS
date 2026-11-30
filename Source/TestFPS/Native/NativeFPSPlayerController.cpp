@@ -402,8 +402,9 @@ void ANativeFPSPlayerController::UseEquipped()
         UpdateFocus(); // current camera trace, not last frame's target
         if (ANativeStove* Stove = FocusedFirebox.Get())
         {
-            if (Item->ItemKind == EShardItem::Matches) Stove->TryUseMatches(this);
-            else if (Stove->TryLoadFirewood(Item,this))
+            const bool bUsed = Item->ItemKind == EShardItem::Matches
+                ? Stove->TryUseMatches(this) : Stove->TryLoadFirewood(Item,this);
+            if (bUsed)
             {
                 // Consume only after the stove accepted the actual stored item.
                 Inventory[EquippedSlot].Reset();
