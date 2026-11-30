@@ -228,24 +228,52 @@ FString ANativeHutLadder::GetPrompt(const ANativeFPSCharacter* Pawn) const
         ? TEXT("[E] Descend") : TEXT("[E] Climb");
 }
 
-bool ANativeHutLadder::ClearSegment(ANativeFPSCharacter* Pawn, const FVector& From, const FVector& To, FString& Blocker) const
+bool ANativeHutLadder::ClearSegment(ANativeFPSCharacter* Pawn, const FVector& From, const FVector& To, FString& Blocker, bool bGroundLift) const
 {
     if (From.Equals(To,.1f)) return true;
     const auto* Capsule = Pawn->GetCapsuleComponent();
-    // A grounded capsule can be touching a floor triangle at the start. Remove
-    // 2 cm of height for preflight only, without narrowing the horizontal envelope.
-    // Actual traversal still uses the original capsule with swept movement.
+    // Only the initial lift off the floor tolerates grounded contact. Every
+    // subsequent segment must fit the actual capsule, including roof clearance.
     const float Radius = Capsule->GetScaledCapsuleRadius();
-    const float Half = FMath::Max(Radius,Capsule->GetScaledCapsuleHalfHeight()-2.f);
+    const float Half = FMath::Max(Radius,Capsule->GetScaledCapsuleHalfHeight()-(bGroundLift ? 2.f : 0.f));
     const FCollisionShape Shape = FCollisionShape::MakeCapsule(Radius,Half);
     FCollisionQueryParams Params(SCENE_QUERY_STAT(HutLadderPath),false,Pawn);
     Params.AddIgnoredActor(this); // the visibility-only focus volume is not geometry
     FHitResult Hit;
-    if (!GetWorld()->SweepSingleByChannel(Hit,From,To,FQuat::Identity,ECC_Pawn,Shape,Params)) return true;
+    const FCollisionResponseParams Responses(Capsule->GetCollisionResponseToChannels());
+    if (!GetWorld()->SweepSingleByChannel(Hit,From,To,FQuat::Identity,Capsule->GetCollisionObjectType(),Shape,Params,Responses)) return true;
     Blocker = FString::Printf(TEXT("%s / %s at %s (start overlap=%d, from %s to %s)"),
         *GetNameSafe(Hit.GetActor()),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactPoint.ToCompactString(),
         Hit.bStartPenetrating?1:0,*From.ToCompactString(),*To.ToCompactString());
     return false;
+}
+
+bool ANativeHutLadder::HasLandingFloor(ANativeFPSCharacter* Pawn, const FVector& Position, bool bUpper) const
+{
+    const auto* Capsule = Pawn->GetCapsuleComponent();
+    const float FloorZ = GetActorLocation().Z+(bUpper ? TopFloor : BottomFloor);
+    const float FeetZ = Position.Z-Capsule->GetScaledCapsuleHalfHeight();
+    if (FMath::Abs(FeetZ-FloorZ)>12.f) return false;
+    // Require the center AND four points inside the footprint to be supported
+    // at the intended storey. A tiny sphere tolerates seams between planks.
+    const float Margin = Capsule->GetScaledCapsuleRadius()*.7f;
+    const FVector Forward = GetActorForwardVector().GetSafeNormal2D()*Margin;
+    const FVector Side = GetActorRightVector().GetSafeNormal2D()*Margin;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(HutLadderLanding),false,Pawn);
+    Params.AddIgnoredActor(this);
+    if (IsValid(VisualActor)) Params.AddIgnoredActor(VisualActor);
+    const FCollisionResponseParams Responses(Capsule->GetCollisionResponseToChannels());
+    for (const FVector& Offset : {FVector::ZeroVector,Forward,-Forward,Side,-Side})
+    {
+        FVector Above = Position+Offset; Above.Z=FloorZ+12.f;
+        FVector Below = Above; Below.Z=FloorZ-12.f;
+        FHitResult Hit;
+        if (!GetWorld()->SweepSingleByChannel(Hit,Above,Below,FQuat::Identity,
+            Capsule->GetCollisionObjectType(),FCollisionShape::MakeSphere(2.f),Params,Responses)
+            || Hit.bStartPenetrating || Hit.ImpactNormal.Z<.7f || FMath::Abs(Hit.ImpactPoint.Z-FloorZ)>8.f)
+            return false;
+    }
+    return true;
 }
 
 bool ANativeHutLadder::BuildRoute(ANativeFPSCharacter* Pawn)
@@ -271,11 +299,25 @@ bool ANativeHutLadder::BuildRoute(ANativeFPSCharacter* Pawn)
         FVector High = Low; High.Z = Upper;
         TArray<FVector> Exits;
         Exits.Add(Base+Forward*TopExitOffset+Side*Offset);
-        Exits.Add(Base+Forward*RailOffset+Side*135.f);
-        Exits.Add(Base+Forward*RailOffset-Side*135.f);
+        // Try progressively deeper landings, including toward the roof ridge.
+        // Never choose an endpoint that is still over the hatch.
+        for (const float Distance : {135.f,150.f,165.f,180.f})
+        {
+            Exits.Add(Base+Forward*RailOffset+Side*Distance);
+            Exits.Add(Base+Forward*RailOffset-Side*Distance);
+        }
+        Exits.Add(Base+Forward*(TopExitOffset+25.f)+Side*Offset);
+        Exits.Add(Base+Forward*(TopExitOffset+50.f)+Side*Offset);
         for (FVector Exit : Exits)
         {
             Exit.Z = Upper;
+            if (!HasLandingFloor(Pawn,Exit,true))
+            {
+                LastBlock = FString::Printf(TEXT("no safe loft floor at %s"),*Exit.ToCompactString());
+                if (FirstBlock.IsEmpty()) FirstBlock = LastBlock;
+                continue;
+            }
+            if (!HasLandingFloor(Pawn,Low,false)) continue;
             const FVector Entry = bDescending ? Exit : Low;
             TArray<TArray<FVector>> Candidates;
             Candidates.Add({Lifted,Entry});
@@ -301,7 +343,7 @@ bool ANativeHutLadder::BuildRoute(ANativeFPSCharacter* Pawn)
                 ++Attempts;
                 for (const FVector& Point : Candidate)
                 {
-                    if (!ClearSegment(Pawn,Prev,Point,LastBlock))
+                    if (!ClearSegment(Pawn,Prev,Point,LastBlock,Prev.Equals(Start,.1f) && Point.Equals(Lifted,.1f)))
                     {
                         if (FirstBlock.IsEmpty()) FirstBlock = LastBlock;
                         bClear = false; break;
@@ -318,7 +360,7 @@ bool ANativeHutLadder::BuildRoute(ANativeFPSCharacter* Pawn)
         UE_LOG(LogTemp, Warning, TEXT("[HutLadder] no route after %d attempts. First: %s; Last: %s"),Attempts,*FirstBlock,*LastBlock);
         return false;
     }
-    UE_LOG(LogTemp, Display, TEXT("[HutLadder] %s: %d waypoints, %.0f cm"),bDescending?TEXT("descend"):TEXT("climb"),Route.Num(),Best);
+    UE_LOG(LogTemp, Display, TEXT("[HutLadder] %s: %d waypoints, %.0f cm, landing %s"),bDescending?TEXT("descend"):TEXT("climb"),Route.Num(),Best,*Route.Last().ToCompactString());
     return true;
 }
 
@@ -332,7 +374,7 @@ void ANativeHutLadder::Interact(ANativeFPSPlayerController* Player)
         Player->ShowInteractionNotice(TEXT("Ladder path blocked"));
         return;
     }
-    ActivePlayer = Player; ActivePawn = Pawn; Waypoint = 0;
+    ActivePlayer = Player; ActivePawn = Pawn; Waypoint = 0; bReturning = false;
     Pawn->SetSprinting(false); Pawn->StopJumping();
     Pawn->GetCharacterMovement()->StopMovementImmediately();
     Pawn->GetCharacterMovement()->DisableMovement();
@@ -364,25 +406,63 @@ void ANativeHutLadder::Tick(float DeltaSeconds)
     Player->SetControlRotation(FMath::RInterpTo(Player->GetControlRotation(),Facing,DeltaSeconds,7.f));
     FHitResult Hit;
     Pawn->SetActorLocation(Next,true,&Hit);
-    if (Hit.bBlockingHit && !Pawn->GetActorLocation().Equals(Next,1.f))
+    if (Hit.bBlockingHit && !Pawn->GetActorLocation().Equals(Target,.5f))
     {
         UE_LOG(LogTemp, Warning, TEXT("[HutLadder] traversal blocked at waypoint %d by %s / %s, start overlap=%d, target=%s"),
             Waypoint,*GetNameSafe(Hit.GetActor()),*GetNameSafe(Hit.GetComponent()),Hit.bStartPenetrating?1:0,*Target.ToCompactString());
-        Player->ShowInteractionNotice(TEXT("Ladder path blocked")); Finish(); return;
+        RecoverOrFinish(Pawn,Player); return;
     }
     if (Pawn->GetActorLocation().Equals(Target,.5f))
     {
         ++Waypoint;
-        if (Waypoint>=Route.Num()) Finish();
+        if (Waypoint>=Route.Num())
+        {
+            const bool bUpperLanding = bReturning ? bDescending : !bDescending;
+            if (!HasLandingFloor(Pawn,Pawn->GetActorLocation(),bUpperLanding))
+            {
+                UE_LOG(LogTemp, Warning, TEXT("[HutLadder] landing lost at %s"),*Pawn->GetActorLocation().ToCompactString());
+                RecoverOrFinish(Pawn,Player);
+                return;
+            }
+            UE_LOG(LogTemp, Display, TEXT("[HutLadder] %s on %s floor at %s"),bReturning?TEXT("returned"):TEXT("landed"),bUpperLanding?TEXT("upper"):TEXT("lower"),*Pawn->GetActorLocation().ToCompactString());
+            Finish();
+        }
     }
+}
+
+void ANativeHutLadder::RecoverOrFinish(ANativeFPSCharacter* Pawn, ANativeFPSPlayerController* Player)
+{
+    // Do not release control over the hatch after a blocked exit. Retrace
+    // already reached waypoints back to the original storey with sweeps on.
+    if (!bReturning && Waypoint>0 && !Route.IsEmpty())
+    {
+        TArray<FVector> ReturnRoute;
+        for (int32 Index=FMath::Min(Waypoint-1,Route.Num()-1); Index>=0; --Index)
+            ReturnRoute.Add(Route[Index]);
+        Route=MoveTemp(ReturnRoute);
+        Waypoint=0;
+        bReturning=true;
+        Player->ShowInteractionNotice(TEXT("Ladder blocked - returning"));
+        return;
+    }
+    // Emergency escape: do not permanently lock the player if even the
+    // previously traversed path has become obstructed.
+    UE_LOG(LogTemp, Warning, TEXT("[HutLadder] recovery unavailable at %s"),*Pawn->GetActorLocation().ToCompactString());
+    Player->ShowInteractionNotice(TEXT("Ladder path blocked"));
+    Finish();
 }
 
 void ANativeHutLadder::Finish()
 {
     if (auto* Pawn = ActivePawn.Get())
     {
-        Pawn->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
-        Pawn->GetCharacterMovement()->StopMovementImmediately();
+        auto* Movement = Pawn->GetCharacterMovement();
+        Movement->StopMovementImmediately();
+        // On a verified landing, restore normal walking; otherwise falling
+        // is the emergency escape (including actor destruction/EndPlay).
+        const FVector Position = Pawn->GetActorLocation();
+        const bool bUpper = Position.Z > GetActorLocation().Z+(BottomFloor+TopFloor)*.5f+Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+        Movement->SetMovementMode(HasLandingFloor(Pawn,Position,bUpper) ? MOVE_Walking : MOVE_Falling);
     }
     if (auto* Player = ActivePlayer.Get()) Player->SetTraversalLocked(false);
     ActivePawn.Reset(); ActivePlayer.Reset(); Route.Reset();

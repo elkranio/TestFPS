@@ -105,7 +105,10 @@ private:
     TArray<FVector> Route;
     int32 Waypoint = 0;
     bool bDescending = false;
-    bool ClearSegment(ANativeFPSCharacter* Pawn, const FVector& From, const FVector& To, FString& Blocker) const;
+    bool bReturning = false;
+    bool ClearSegment(ANativeFPSCharacter* Pawn, const FVector& From, const FVector& To, FString& Blocker, bool bGroundLift = false) const;
+    bool HasLandingFloor(ANativeFPSCharacter* Pawn, const FVector& Position, bool bUpper) const;
+    void RecoverOrFinish(ANativeFPSCharacter* Pawn, ANativeFPSPlayerController* Player);
     bool BuildRoute(ANativeFPSCharacter* Pawn);
     void Finish();
 };
