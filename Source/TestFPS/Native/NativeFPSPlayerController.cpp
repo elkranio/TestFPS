@@ -1,5 +1,6 @@
 #include "NativeFPSPlayerController.h"
 #include "NativeFPSCharacter.h"
+#include "NativeFPSPlayerSettings.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -8,6 +9,19 @@
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
 #include "Math/RotationMatrix.h"
+
+void ANativeFPSPlayerController::BeginPlay()
+{
+    Super::BeginPlay();
+    const ANativeFPSPlayerSettings* Settings = ANativeFPSPlayerSettings::FindInWorld(GetWorld());
+    if (Settings)
+    {
+        MouseSensitivity = FMath::Max(0.001f, Settings->MouseSensitivity);
+        bInvertMouseY = Settings->bInvertMouseY;
+    }
+    UE_LOG(LogTemp, Display, TEXT("NativeFPS: mouse sensitivity=%.3f (%s)"), MouseSensitivity,
+        Settings ? TEXT("level actor") : TEXT("config defaults"));
+}
 
 void ANativeFPSPlayerController::SetupInputComponent()
 {

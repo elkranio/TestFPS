@@ -14,6 +14,7 @@ class TESTFPS_API ANativeFPSPlayerController : public APlayerController
     GENERATED_BODY()
 
 protected:
+    virtual void BeginPlay() override;
     virtual void SetupInputComponent() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -25,7 +26,7 @@ private:
     TArray<TObjectPtr<UInputAction>> RuntimeActions;
 
     UPROPERTY(Config, EditDefaultsOnly, Category="Input")
-    float MouseSensitivity = 0.12f;
+    float MouseSensitivity = 1.2f;
 
     UPROPERTY(Config, EditDefaultsOnly, Category="Input")
     bool bInvertMouseY = false;

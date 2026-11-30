@@ -1,4 +1,5 @@
 #include "NativeFPSCharacter.h"
+#include "NativeFPSPlayerSettings.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -25,6 +26,15 @@ ANativeFPSCharacter::ANativeFPSCharacter()
 void ANativeFPSCharacter::BeginPlay()
 {
     Super::BeginPlay();
+    if (const ANativeFPSPlayerSettings* Settings = ANativeFPSPlayerSettings::FindInWorld(GetWorld()))
+    {
+        WalkSpeed = Settings->WalkSpeed;
+        SprintSpeed = Settings->SprintSpeed;
+        JumpSpeed = Settings->JumpSpeed;
+        EyeHeight = Settings->EyeHeight;
+        FieldOfView = Settings->FieldOfView;
+        UE_LOG(LogTemp, Display, TEXT("NativeFPS: movement and camera settings from level actor"));
+    }
     SetSprinting(false);
     UE_LOG(LogTemp, Display, TEXT("NativeFPS: pawn ready (walk=%.0f sprint=%.0f cm/s)"), WalkSpeed, SprintSpeed);
     GetCharacterMovement()->JumpZVelocity = FMath::Max(0.0f, JumpSpeed);
