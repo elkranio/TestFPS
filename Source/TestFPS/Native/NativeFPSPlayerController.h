@@ -6,6 +6,7 @@
 
 class ANativeInteractable;
 class ANativeShade;
+class ANativePickup;
 struct FNativeDialogueLine;
 class UInputMappingContext;
 class UInputAction;
@@ -17,6 +18,10 @@ class TESTFPS_API ANativeFPSPlayerController : public APlayerController
     GENERATED_BODY()
 
 public:
+    static constexpr int32 InventoryCapacity = 6;
+    const ANativePickup* GetInventoryItem(int32 Slot) const;
+    int32 GetEquippedSlot() const { return EquippedSlot; }
+    void TryPickup(ANativePickup* Item);
     FString GetInteractionPrompt() const;
     void ShowInteractionNotice(const FString& Notice);
     void SetTraversalLocked(bool bLocked);
@@ -30,6 +35,16 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    TArray<TWeakObjectPtr<ANativePickup>> Inventory;
+    int32 EquippedSlot = INDEX_NONE;
+    void SelectSlot(int32 Slot);
+    void Slot1();
+    void Slot2();
+    void Slot3();
+    void Slot4();
+    void Slot5();
+    void Slot6();
+    void DropEquipped();
     TWeakObjectPtr<ANativeInteractable> FocusedActor;
     TWeakObjectPtr<ANativeShade> FocusedShade;
     TWeakObjectPtr<ANativeShade> DialogueShade;

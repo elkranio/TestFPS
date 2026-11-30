@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove')]
+    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove', 'items')]
     [string]$Action = 'info',
     [string]$Map = ''
 )
@@ -88,12 +88,12 @@ switch ($Action) {
     'game' {
         Start-Process -FilePath $editor -ArgumentList (('"{0}"' -f $project) + $mapArg + ' -game -log') -WorkingDirectory (Split-Path -Parent $project)
     }
-    { $_ -in @('hut', 'hut-interactions', 'shade', 'stove') } {
+    { $_ -in @('hut', 'hut-interactions', 'shade', 'stove', 'items') } {
         if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {
             throw 'Close Unreal Editor before asset generation.'
         }
         $projectDir = Split-Path -Parent $project
-        $out = Join-Path $projectDir $(if ($Action -eq 'stove') { 'Saved\Automation\StoveV0' } elseif ($Action -eq 'shade') { 'Saved\Automation\ShadeV0' } else { 'Saved\Automation\HutV1' })
+        $out = Join-Path $projectDir $(if ($Action -eq 'items') { 'Saved\Automation\ItemsV0' } elseif ($Action -eq 'stove') { 'Saved\Automation\StoveV0' } elseif ($Action -eq 'shade') { 'Saved\Automation\ShadeV0' } else { 'Saved\Automation\HutV1' })
         $blender = $env:BLENDER_EXE
         if (-not $blender) {
             $command = Get-Command blender.exe -ErrorAction SilentlyContinue
@@ -116,18 +116,18 @@ switch ($Action) {
         foreach ($marker in @($blenderMarker, $ueMarker)) {
             if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
         }
-        $modelScript = Join-Path $PSScriptRoot $(if ($Action -eq 'stove') { 'Blender\build_stove.py' } elseif ($Action -eq 'shade') { 'Blender\build_shade.py' } else { 'Blender\build_hut.py' })
+        $modelScript = Join-Path $PSScriptRoot $(if ($Action -eq 'items') { 'Blender\build_items.py' } elseif ($Action -eq 'stove') { 'Blender\build_stove.py' } elseif ($Action -eq 'shade') { 'Blender\build_shade.py' } else { 'Blender\build_hut.py' })
         Write-Host "Blender: $blender"
         & $blender --background --factory-startup --python-exit-code 1 --python $modelScript
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $blenderMarker)) { throw 'Blender asset generation failed.' }
         $cmdEditor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
-        $script = Join-Path $PSScriptRoot $(if ($Action -eq 'stove') { 'Editor\import_stove.py' } elseif ($Action -eq 'shade') { 'Editor\import_shade.py' } elseif ($Action -eq 'hut-interactions') { 'Editor\setup_hut_interactions.py' } else { 'Editor\import_hut.py' })
+        $script = Join-Path $PSScriptRoot $(if ($Action -eq 'items') { 'Editor\import_items.py' } elseif ($Action -eq 'stove') { 'Editor\import_stove.py' } elseif ($Action -eq 'shade') { 'Editor\import_shade.py' } elseif ($Action -eq 'hut-interactions') { 'Editor\setup_hut_interactions.py' } else { 'Editor\import_hut.py' })
         $editorArgs = '"{0}" -ExecutePythonScript="{1}" -unattended -nosplash -NoSound -stdout -FullStdOutLogOutput' -f $project, $script
         $process = Start-Process -FilePath $cmdEditor -ArgumentList $editorArgs -WorkingDirectory $projectDir -Wait -PassThru -NoNewWindow
         if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $ueMarker)) {
             throw "Asset import failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
         }
-        if ($Action -eq 'stove') { Write-Host 'STOVE OK: /Game/Shard/Lvl_Shard' } elseif ($Action -eq 'shade') { Write-Host 'SHADE OK: /Game/Shard/Lvl_Shard' } elseif ($Action -eq 'hut-interactions') { Write-Host 'HUT INTERACTIONS OK: /Game/Shard/Lvl_Shard' } else { Write-Host 'HUT OK: /Game/Shard/Lvl_Shard' }
+        if ($Action -eq 'items') { Write-Host 'ITEMS OK: /Game/Shard/Lvl_Shard' } elseif ($Action -eq 'stove') { Write-Host 'STOVE OK: /Game/Shard/Lvl_Shard' } elseif ($Action -eq 'shade') { Write-Host 'SHADE OK: /Game/Shard/Lvl_Shard' } elseif ($Action -eq 'hut-interactions') { Write-Host 'HUT INTERACTIONS OK: /Game/Shard/Lvl_Shard' } else { Write-Host 'HUT OK: /Game/Shard/Lvl_Shard' }
     }
     { $_ -in @('sandbox', 'shard') } {
         if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {

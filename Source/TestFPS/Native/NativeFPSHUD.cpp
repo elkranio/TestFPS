@@ -7,6 +7,7 @@
 #include "NativeHutInteraction.h"
 #include "NativeShardGameState.h"
 #include "NativeShade.h"
+#include "NativePickup.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -47,6 +48,7 @@ void ANativeFPSHUD::DrawHUD()
     }
     DrawRadar();
     DrawQuest();
+    DrawHotbar();
 }
 
 void ANativeFPSHUD::BeginPlay()
@@ -330,4 +332,54 @@ void ANativeFPSHUD::DrawDialogue(const FNativeDialogueLine& Line)
     const float ReplyY = BodyY+(Row+1)*LineH+18.f*Scale;
     DrawLine(Left+Padding,ReplyY-8.f*Scale,Left+Width-Padding,ReplyY-8.f*Scale,Muted,Scale);
     DrawText(Reply,Gold,Left+Padding,ReplyY,Font,ReplyScale);
+}
+
+void ANativeFPSHUD::DrawHotbar()
+{
+    const auto* PC = Cast<ANativeFPSPlayerController>(GetOwningPlayerController());
+    const UWorld* World = GetWorld();
+    const auto* State = World ? World->GetGameState<ANativeShardGameState>() : nullptr;
+    if (!Canvas || !GEngine || !PC || !State || !State->IsShardSession()) return;
+    UFont* Font = GEngine->GetSmallFont();
+    if (!Font) return;
+    constexpr int32 Count = ANativeFPSPlayerController::InventoryCapacity;
+    const float Scale = FMath::Min(FMath::Clamp(Canvas->ClipY/1080.f,.55f,2.f), Canvas->ClipX/550.f);
+    const float Size = 72.f*Scale, Gap = 5.f*Scale;
+    const float Left = (Canvas->ClipX-(Count*Size+(Count-1)*Gap))*.5f;
+    const float Top = Canvas->ClipY-Size-24.f*Scale;
+    const FLinearColor Gold(.95f,.77f,.40f,1.f), Muted(.48f,.62f,.55f,1.f);
+    const FLinearColor White(.95f,.97f,.93f,1.f);
+    for (int32 I=0; I<Count; ++I)
+    {
+        const float X = Left+I*(Size+Gap);
+        const ANativePickup* Item = PC->GetInventoryItem(I);
+        const bool bSelected = Item && PC->GetEquippedSlot()==I;
+        DrawRect(bSelected?FLinearColor(.22f,.18f,.09f,.9f):FLinearColor(.025f,.047f,.044f,.85f),X,Top,Size,Size);
+        const FLinearColor Border = bSelected?Gold:Muted;
+        const float Thick = (bSelected?2.f:1.f)*Scale;
+        DrawLine(X,Top,X+Size,Top,Border,Thick);
+        DrawLine(X+Size,Top,X+Size,Top+Size,Border,Thick);
+        DrawLine(X+Size,Top+Size,X,Top+Size,Border,Thick);
+        DrawLine(X,Top+Size,X,Top,Border,Thick);
+        DrawText(FString::FromInt(I+1),Border,X+5.f*Scale,Top+3.f*Scale,Font,Scale);
+        if (!Item) continue;
+        const float CX = X+Size*.5f, CY = Top+Size*.45f;
+        if (Item->ItemKind == EShardItem::Axe)
+        {
+            DrawLine(CX+10.f*Scale,CY+18.f*Scale,CX-7.f*Scale,CY-13.f*Scale,FLinearColor(.57f,.34f,.16f),6.f*Scale);
+            DrawLine(CX-18.f*Scale,CY-10.f*Scale,CX+4.f*Scale,CY-19.f*Scale,FLinearColor(.67f,.73f,.76f),12.f*Scale);
+        }
+        else if (Item->ItemKind == EShardItem::Matches)
+        {
+            DrawRect(FLinearColor(.72f,.59f,.37f),CX-12.f*Scale,CY-14.f*Scale,24.f*Scale,29.f*Scale);
+            DrawRect(FLinearColor(.56f,.15f,.09f),CX-10.f*Scale,CY-10.f*Scale,20.f*Scale,21.f*Scale);
+            DrawLine(CX-4.f*Scale,CY+6.f*Scale,CX+4.f*Scale,CY-6.f*Scale,Gold,2.f*Scale);
+        }
+        FString Name=Item->GetItemName();
+        float W=0.f,H=0.f;
+        GetTextSize(Name,W,H,Font,Scale);
+        const float TextScale = W>Size-6.f*Scale ? Scale*(Size-6.f*Scale)/W : Scale;
+        GetTextSize(Name,W,H,Font,TextScale);
+        DrawText(Name,bSelected?Gold:White,CX-W*.5f,Top+Size-H-3.f*Scale,Font,TextScale);
+    }
 }

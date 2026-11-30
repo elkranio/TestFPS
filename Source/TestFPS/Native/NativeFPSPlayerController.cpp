@@ -2,6 +2,7 @@
 #include "NativeFPSCharacter.h"
 #include "NativeHutInteraction.h"
 #include "NativeShade.h"
+#include "NativePickup.h"
 #include "NativeShadeDialogue.h"
 #include "NativeShardGameState.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -20,6 +21,7 @@
 void ANativeFPSPlayerController::BeginPlay()
 {
     Super::BeginPlay();
+    Inventory.SetNum(InventoryCapacity);
     const ANativeFPSPlayerSettings* Settings = ANativeFPSPlayerSettings::FindInWorld(GetWorld());
     if (Settings)
     {
@@ -76,7 +78,13 @@ void ANativeFPSPlayerController::SetupInputComponent()
 
     Input->BindAction(MakeAction(EKeys::E, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::UseFocused);
     Input->BindAction(MakeAction(EKeys::F, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::ToggleFlashlight);
-    Input->BindAction(MakeAction(EKeys::One, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::AdvanceDialogue);
+    Input->BindAction(MakeAction(EKeys::One, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::Slot1);
+    Input->BindAction(MakeAction(EKeys::Two, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::Slot2);
+    Input->BindAction(MakeAction(EKeys::Three, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::Slot3);
+    Input->BindAction(MakeAction(EKeys::Four, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::Slot4);
+    Input->BindAction(MakeAction(EKeys::Five, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::Slot5);
+    Input->BindAction(MakeAction(EKeys::Six, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::Slot6);
+    Input->BindAction(MakeAction(EKeys::G, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::DropEquipped);
     Subsystem->AddMappingContext(MappingContext, 0);
     UE_LOG(LogTemp, Display, TEXT("NativeFPS: runtime input mapping ready"));
 }
@@ -297,4 +305,54 @@ void ANativeFPSPlayerController::FinishDialogue(bool bCompleted)
     DialogueShade.Reset();
     bBriefingDialogue = false;
     SetTraversalLocked(false);
+}
+
+const ANativePickup* ANativeFPSPlayerController::GetInventoryItem(int32 Slot) const
+{
+    return Inventory.IsValidIndex(Slot) ? Inventory[Slot].Get() : nullptr;
+}
+
+void ANativeFPSPlayerController::TryPickup(ANativePickup* Item)
+{
+    if (bTraversalLocked || !IsValid(Item) || Item->IsStored() || !GetWorld()) return;
+    const int32 Free = Inventory.IndexOfByPredicate([](const TWeakObjectPtr<ANativePickup>& Entry) { return !Entry.IsValid(); });
+    if (Free == INDEX_NONE) { ShowInteractionNotice(TEXT("Inventory full")); return; }
+    if (EquippedSlot == Free) EquippedSlot = INDEX_NONE;
+    Inventory[Free] = Item;
+    Item->Store();
+    if (Item->ItemKind == EShardItem::Matches)
+        if (auto* State = GetWorld()->GetGameState<ANativeShardGameState>())
+            State->MarkObjectiveComplete(EShardObjective::Matches);
+    ShowInteractionNotice(FString::Printf(TEXT("Picked up %s"),*Item->GetItemName()));
+    UpdateFocus();
+}
+
+void ANativeFPSPlayerController::SelectSlot(int32 Slot)
+{
+    if (bTraversalLocked) return;
+    if (!GetInventoryItem(Slot)) return;
+    EquippedSlot = EquippedSlot == Slot ? INDEX_NONE : Slot;
+}
+
+void ANativeFPSPlayerController::Slot1() { if (IsDialogueActive()) AdvanceDialogue(); else SelectSlot(0); }
+void ANativeFPSPlayerController::Slot2() { SelectSlot(1); }
+void ANativeFPSPlayerController::Slot3() { SelectSlot(2); }
+void ANativeFPSPlayerController::Slot4() { SelectSlot(3); }
+void ANativeFPSPlayerController::Slot5() { SelectSlot(4); }
+void ANativeFPSPlayerController::Slot6() { SelectSlot(5); }
+
+void ANativeFPSPlayerController::DropEquipped()
+{
+    if (bTraversalLocked || !Inventory.IsValidIndex(EquippedSlot)) return;
+    ANativePickup* Item = Inventory[EquippedSlot].Get();
+    if (!IsValid(Item)) { EquippedSlot = INDEX_NONE; return; }
+    if (!Item->TryPlace(GetPawn(),GetControlRotation().Yaw))
+    {
+        ShowInteractionNotice(TEXT("No room to drop item"));
+        return;
+    }
+    Inventory[EquippedSlot].Reset();
+    EquippedSlot = INDEX_NONE;
+    ShowInteractionNotice(FString::Printf(TEXT("Dropped %s"),*Item->GetItemName()));
+    UpdateFocus();
 }

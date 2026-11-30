@@ -25,5 +25,6 @@ private:
     float RadarDiameter = 220.f;
     void DrawRadar();
     void DrawQuest();
+    void DrawHotbar();
     void DrawDialogue(const FNativeDialogueLine& Line);
 };
