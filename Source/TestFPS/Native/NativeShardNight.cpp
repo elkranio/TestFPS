@@ -13,7 +13,13 @@ namespace
 constexpr double StarDistance = 75000.0;
 constexpr double CodeDistance = 20000.0;
 constexpr double CodeSpacing = 390.0;
-constexpr double CodeStarScale = 1.05;
+constexpr float MinStarScale = .85f;
+constexpr float MaxStarScale = 1.65f;
+// Match angular diameter rather than world-space diameter: clue stars are nearer.
+FVector MatchStarScale(const FVector& Position, double BackgroundScale)
+{
+    return FVector(BackgroundScale*Position.Size()/StarDistance);
+}
 // Each lit cell is one star. Left-to-right when viewed from the safe.
 const TCHAR* const Digits[3][7] = {
     {TEXT("10010"),TEXT("10010"),TEXT("10010"),TEXT("11111"),TEXT("00010"),TEXT("00010"),TEXT("00010")},
@@ -77,6 +83,11 @@ void ANativeShardNight::BeginPlay()
     CodeStars->ClearInstances();
     Scattered.Reset();
     Arranged.Reset();
+    CodeStarSizes.Reset();
+    // Override the old brighter serialized clue material on existing maps too.
+    if (auto* StarMaterial = Stars->GetMaterial(0)) CodeStars->SetMaterial(0,StarMaterial);
+    // Independent stream keeps all original background and scatter positions unchanged.
+    FRandomStream SizeRandom(1451);
     // Background hemisphere, fixed in world space. Reserve the clue's patch of sky.
     for (int32 I=0; I<650; ++I)
     {
@@ -86,7 +97,7 @@ void ANativeShardNight::BeginPlay()
         const FVector Dir(Rad*FMath::Cos(Az),Rad*FMath::Sin(Az),Z);
         if (FVector::DotProduct(Dir,Direction)>.89 ||
             FVector::DotProduct(Dir,Moon->GetRelativeLocation().GetSafeNormal())>.998) continue;
-        const double Size = Random.FRandRange(.85f,1.65f);
+        const double Size = Random.FRandRange(MinStarScale,MaxStarScale);
         Stars->AddInstance(FTransform(FRotator::ZeroRotator,Dir*StarDistance,FVector(Size)));
     }
     for (int32 D=0; D<3; ++D)
@@ -96,7 +107,8 @@ void ANativeShardNight::BeginPlay()
                 if (Digits[D][Row][Col]!='1') continue;
                 Arranged.Add(Center+Right*((D*7+Col-9)*CodeSpacing)+Up*((3-Row)*CodeSpacing));
                 Scattered.Add(Center+Right*Random.FRandRange(-6500.f,6500.f)+Up*Random.FRandRange(-4700.f,4700.f));
-                CodeStars->AddInstance(FTransform(FRotator::ZeroRotator,Scattered.Last(),FVector(CodeStarScale)));
+                CodeStarSizes.Add(SizeRandom.FRandRange(MinStarScale,MaxStarScale));
+                CodeStars->AddInstance(FTransform(FRotator::ZeroRotator,Scattered.Last(),MatchStarScale(Scattered.Last(),CodeStarSizes.Last())));
             }
     ApplyHint(0.f);
 }
@@ -107,7 +119,7 @@ void ANativeShardNight::ApplyHint(float Alpha)
     for (int32 I=0; I<Arranged.Num(); ++I)
     {
         const FVector Position = FMath::Lerp(Scattered[I],Arranged[I],Smooth);
-        CodeStars->UpdateInstanceTransform(I,FTransform(FRotator::ZeroRotator,Position,FVector(CodeStarScale)),false,I==Arranged.Num()-1,true);
+        CodeStars->UpdateInstanceTransform(I,FTransform(FRotator::ZeroRotator,Position,MatchStarScale(Position,CodeStarSizes[I])),false,I==Arranged.Num()-1,true);
     }
     HintLight->SetIntensity(HintLightLumens*Smooth);
 }

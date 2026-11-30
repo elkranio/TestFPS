@@ -58,15 +58,67 @@ void ANativeFPSHUD::DrawHUD()
         if (Controller->IsSafeFocusActive())
         {
             const FString Hint = Controller->GetSafeFocusHint();
-            if (!Hint.IsEmpty() && GEngine)
+            if (!Hint.IsEmpty() && GEngine && Canvas->ClipX>0.f && Canvas->ClipY>0.f)
             {
-                UFont* Font = GEngine->GetMediumFont();
-                float W=0.f,H=0.f;
-                const float Scale = FMath::Min(FMath::Clamp(Canvas->ClipY/1080.f,.55f,1.6f),Canvas->ClipX/800.f);
-                GetTextSize(Hint,W,H,Font,Scale);
-                const float X = (Canvas->ClipX-W)*.5f, Y = Canvas->ClipY-80.f*Scale;
-                DrawRect(FLinearColor(0.f,0.f,0.f,.75f),X-12.f*Scale,Y-6.f*Scale,W+24.f*Scale,H+12.f*Scale);
-                DrawText(Hint,FLinearColor::White,X,Y,Font,Scale);
+                UFont* Font = GEngine->GetLargeFont();
+                if (!Font) Font = GEngine->GetMediumFont();
+                if (Font)
+                {
+                    const float S = FMath::Min(FMath::Clamp(Canvas->ClipY/1080.f,.5f,2.f),Canvas->ClipX/900.f);
+                    float W=0.f,H=0.f;
+                    GetTextSize(TEXT("Ag"),W,H,Font,1.f);
+                    const float TextScale = 24.f*S/FMath::Max(1.f,H);
+                    const float Padding=16.f*S, Gap=14.f*S, RowH=38.f*S;
+                    const FLinearColor Gold(.95f,.77f,.40f,1.f);
+                    const FLinearColor White(.96f,.97f,.99f,1.f);
+                    const FLinearColor Background(.018f,.026f,.041f,.94f);
+                    struct FSafeHintRow { FString Key; FString Body; float BodyW=0.f; };
+                    TArray<FString> Lines;
+                    Hint.ParseIntoArray(Lines,TEXT("    "),true);
+                    TArray<FSafeHintRow> Rows;
+                    float KeyWidth=0.f, BodyWidth=0.f;
+                    for (const FString& Line : Lines)
+                    {
+                        FSafeHintRow Row;
+                        Row.Body=Line.TrimStartAndEnd();
+                        int32 Close=INDEX_NONE;
+                        if (Row.Body.StartsWith(TEXT("[")) && Row.Body.FindChar(TCHAR(']'),Close) && Close>1)
+                        {
+                            Row.Key=Row.Body.Mid(1,Close-1);
+                            Row.Body=Row.Body.Mid(Close+1).TrimStartAndEnd();
+                            GetTextSize(Row.Key,W,H,Font,TextScale);
+                            KeyWidth=FMath::Max(KeyWidth,W+18.f*S);
+                        }
+                        GetTextSize(Row.Body,Row.BodyW,H,Font,TextScale);
+                        BodyWidth=FMath::Max(BodyWidth,Row.BodyW);
+                        Rows.Add(MoveTemp(Row));
+                    }
+                    const float Reserved=KeyWidth>0.f ? KeyWidth+Gap : 0.f;
+                    const float Available=FMath::Max(1.f,Canvas->ClipX*.88f-2.f*Padding-Reserved);
+                    const float BodyScale=BodyWidth>Available ? TextScale*Available/BodyWidth : TextScale;
+                    const float Width=2.f*Padding+Reserved+FMath::Min(BodyWidth,Available);
+                    const float Height=Rows.Num()*RowH+16.f*S;
+                    const float Left=(Canvas->ClipX-Width)*.5f;
+                    const float Top=Canvas->ClipY-32.f*S-Height;
+                    DrawRect(FLinearColor(0.f,0.f,0.f,.26f),Left+2.f*S,Top+3.f*S,Width,Height);
+                    DrawRect(Background,Left,Top,Width,Height);
+                    DrawRect(Gold,Left,Top,3.f*S,Height);
+                    float RowY=Top+8.f*S;
+                    for (const FSafeHintRow& Row : Rows)
+                    {
+                        const float X=Left+Padding;
+                        if (!Row.Key.IsEmpty())
+                        {
+                            const float KeyH=30.f*S;
+                            DrawRect(Gold,X,RowY+(RowH-KeyH)*.5f,KeyWidth,KeyH);
+                            GetTextSize(Row.Key,W,H,Font,TextScale);
+                            DrawText(Row.Key,Background,X+(KeyWidth-W)*.5f,RowY+(RowH-H)*.5f,Font,TextScale);
+                        }
+                        GetTextSize(Row.Body,W,H,Font,BodyScale);
+                        DrawText(Row.Body,White,X+Reserved,RowY+(RowH-H)*.5f,Font,BodyScale);
+                        RowY+=RowH;
+                    }
+                }
             }
             return;
         }

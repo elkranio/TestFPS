@@ -44,6 +44,7 @@ protected:
 private:
     TArray<FVector> Scattered;
     TArray<FVector> Arranged;
+    TArray<double> CodeStarSizes;
     float HintAlpha = 0.f;
     void ApplyHint(float Alpha);
 };

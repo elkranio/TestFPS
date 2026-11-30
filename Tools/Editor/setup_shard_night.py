@@ -18,7 +18,7 @@ def material(name, color, emissive=True, sky=False, star_strength=None):
         if not isinstance(result, unreal.Material): raise RuntimeError('Unexpected asset '+path)
         if star_strength is None:
             return result
-        # Rebuild only the two generated star materials, including on an existing map.
+        # Rebuild the generated star material, including on an existing map.
         EDIT.delete_all_material_expressions(result)
     else:
         result = TOOLS.create_asset(name, DEST, unreal.Material, unreal.MaterialFactoryNew())
@@ -84,7 +84,6 @@ def build():
     if not LIB.does_directory_exist(DEST) and not LIB.make_directory(DEST): raise RuntimeError('Cannot create '+DEST)
     dome = material('M_Night_Sky',(.025,.045,.095),sky=True)
     stars = material('M_Night_Star',(.72,.83,1.),star_strength=24.)
-    code = material('M_Night_CodeStar',(.88,.95,1.),star_strength=42.)
     moon = material('M_Night_Moon',(1.6,1.85,2.25))
     plinth = material('M_Night_Plinth',(.12,.14,.17),False)
     origin = guide.get_actor_location()
@@ -95,7 +94,7 @@ def build():
         delta = origin-hut.get_actor_location()
         night.set_editor_property('hint_yaw',math.degrees(math.atan2(delta.y,delta.x)))
     for name,mesh,mat in [('sky_dome',sphere,dome),('moon',sphere,moon),('stars',sphere,stars),
-                          ('code_stars',sphere,code),('safe_plinth',cube,plinth)]:
+                          ('code_stars',sphere,stars),('safe_plinth',cube,plinth)]:
         comp = night.get_editor_property(name)
         comp.set_static_mesh(mesh)
         comp.set_material(0,mat)
