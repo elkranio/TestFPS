@@ -18,9 +18,10 @@ bash Tools/ue.sh stove
 bash Tools/ue.sh items
 bash Tools/ue.sh tree
 bash Tools/ue.sh stove-fx
+bash Tools/ue.sh night
 ```
 
-Close Unreal before building or running asset automation. `hut-interactions` installs the native door and ladder on the accepted R2 map after a successful C++ build. `shade` generates/imports the procedural Shade NPC on the existing Shard after a successful C++ build. `stove` generates/imports Stove V0 and installs its native actor after a successful C++ build. `items` installs axe, matches and loft crate on the existing Shard after a successful build. `tree` generates/imports the choppable pine and firewood meshes and places the tree at the existing guide after a successful build. `stove-fx` installs flame and smoke references on the existing stove after a successful build (editor only; no Blender needed). Do not run legacy `hut` on an interaction-enabled map, or the one-time `shard` generator on an existing map. `BLENDER_EXE` and `UE_ROOT` override discovery if necessary. Generated intermediate files live under `Saved/`; commit source scripts and accepted UE assets/maps (Git LFS).
+Close Unreal before building or running asset automation. `hut-interactions` installs the native door and ladder on the accepted R2 map after a successful C++ build. `shade` generates/imports the procedural Shade NPC on the existing Shard after a successful C++ build. `stove` generates/imports Stove V0 and installs its native actor after a successful C++ build. `items` installs axe, matches and loft crate on the existing Shard after a successful build. `tree` generates/imports the choppable pine and firewood meshes and places the tree at the existing guide after a successful build. `stove-fx` installs flame and smoke references on the existing stove after a successful build (editor only; no Blender needed). `night` installs the Shard-only night lighting, sky and safe-site hint after a successful build (editor only). Do not run legacy `hut` on an interaction-enabled map, or the one-time `shard` generator on an existing map. `BLENDER_EXE` and `UE_ROOT` override discovery if necessary. Generated intermediate files live under `Saved/`; commit source scripts and accepted UE assets/maps (Git LFS).
 
 ## Handoff rule
 

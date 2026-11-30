@@ -9,6 +9,7 @@
 #include "NativeShade.h"
 #include "NativePickup.h"
 #include "NativeChoppableTree.h"
+#include "NativeShardNight.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -72,7 +73,7 @@ void ANativeFPSHUD::DrawRadar()
     // Use the actual native door as the hut entrance marker. No editor labels,
     // hard-coded map coordinates, or dependency on the future quest state.
     // Scan at most once per second while either marker is absent.
-    if ((!HutMarker.IsValid() || !ShadeMarker.IsValid() || !TreeMarker.IsValid()) && World->GetTimeSeconds() >= NextRadarScan)
+    if ((!HutMarker.IsValid() || !ShadeMarker.IsValid() || !TreeMarker.IsValid() || !SafeSiteMarker.IsValid()) && World->GetTimeSeconds() >= NextRadarScan)
     {
         NextRadarScan = World->GetTimeSeconds() + 1.0;
         if (!HutMarker.IsValid()) for (TActorIterator<ANativeHutDoor> It(World); It; ++It)
@@ -88,6 +89,11 @@ void ANativeFPSHUD::DrawRadar()
         if (!TreeMarker.IsValid()) for (TActorIterator<ANativeChoppableTree> It(World); It; ++It)
         {
             TreeMarker = *It;
+            break;
+        }
+        if (!SafeSiteMarker.IsValid()) for (TActorIterator<ANativeShardNight> It(World); It; ++It)
+        {
+            SafeSiteMarker = *It;
             break;
         }
     }
@@ -196,6 +202,21 @@ void ANativeFPSHUD::DrawRadar()
             DrawLine(TX-D,TY+D*.5f,TX+D,TY+D*.5f,Green,2.f*Scale);
             DrawLine(TX,TY+D*.5f,TX,TY+D,Green,2.f*Scale);
         }
+    }
+
+    // The plinth is a real world site; keep its marker until the crystal milestone.
+    if (State && State->IsShardSession() && State->GetQuest().GetPhase()==EShardQuestPhase::PrepareRitual &&
+        !State->GetQuest().IsComplete(EShardObjective::Crystal) && SafeSiteMarker.IsValid())
+    {
+        const FVector2D Raw = Project(SafeSiteMarker->GetActorLocation()-PlayerPawn->GetActorLocation())*(R/RadarRange);
+        const FVector2D Pos = Raw.SizeSquared()>MarkerLimit*MarkerLimit ? Raw.GetSafeNormal()*MarkerLimit : Raw;
+        const float SX = CX+static_cast<float>(Pos.X), SY = CY+static_cast<float>(Pos.Y);
+        const float D = 5.f*Scale;
+        const FLinearColor Violet(.76f,.62f,1.f,1.f);
+        DrawLine(SX-D,SY-D,SX+D,SY-D,Violet,2.f*Scale);
+        DrawLine(SX+D,SY-D,SX+D,SY+D,Violet,2.f*Scale);
+        DrawLine(SX+D,SY+D,SX-D,SY+D,Violet,2.f*Scale);
+        DrawLine(SX-D,SY+D,SX-D,SY-D,Violet,2.f*Scale);
     }
 
     // Player chevron, fixed at center, always facing up.

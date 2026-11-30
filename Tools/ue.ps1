@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove', 'items', 'tree', 'stove-fx')]
+    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove', 'items', 'tree', 'stove-fx', 'night')]
     [string]$Action = 'info',
     [string]$Map = ''
 )
@@ -144,6 +144,22 @@ switch ($Action) {
             throw "Stove FX installation failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
         }
         Write-Host 'STOVE FX OK: /Game/Shard/Lvl_Shard'
+    }
+    'night' {
+        if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {
+            throw 'Close Unreal Editor before installing night.'
+        }
+        $projectDir = Split-Path -Parent $project
+        $cmdEditor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+        $script = Join-Path $PSScriptRoot 'Editor\setup_shard_night.py'
+        $marker = Join-Path $projectDir 'Saved\Automation\NightV0\unreal.ok'
+        if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+        $editorArgs = '"{0}" -ExecutePythonScript="{1}" -unattended -nosplash -NoSound -stdout -FullStdOutLogOutput' -f $project, $script
+        $process = Start-Process -FilePath $cmdEditor -ArgumentList $editorArgs -WorkingDirectory $projectDir -Wait -PassThru -NoNewWindow
+        if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $marker)) {
+            throw "Night installation failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
+        }
+        Write-Host 'NIGHT OK: /Game/Shard/Lvl_Shard'
     }
     { $_ -in @('sandbox', 'shard') } {
         if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {

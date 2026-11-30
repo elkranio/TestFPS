@@ -2,9 +2,14 @@
 
 ## Handoff
 
-- Last user-confirmed green: `90d58de` (`master`), UE-04B fuel loading accepted. UE-04A tree and axe, UE-03 and UE-02 accepted; prioritize completing the playable loop with placeholders, polish later.
-- Current delivered atom: **UE-04C — Ignition and fire FX**. LMB with equipped matches lights fueled open stove and consumes matches on success. Fire, warm light and chimney smoke. Pending local build, editor setup and play acceptance.
-- Next: UE-05 safe/code and pistol, then enemy/crystal and ritual/portal. No fire polish unless necessary for clarity.
+- Last user-confirmed green: `35afc79` (`master`), UE-04C ignition and fire FX accepted after clean UBT rebuild. UE-04 closed. Complete the playable loop with placeholders before polish.
+- Current delivered atom: **UE-05A — Night and star hint**. Shard-only night lighting, moon, world-space stars and proximity-driven 451 constellation, lit safe plinth and radar marker. Pending local build, editor setup and play acceptance.
+- Next: UE-05B safe and crystal: grounded safe on the existing plinth, E enters camera focus mode, three digit wheels, A/D select and W/S change digits, auto-open on 451, crystal pickup marks objective. No firearm or enemy prerequisite for this crystal; earlier combat/pistol plan is superseded for the core escape loop. Then crystal use in burning stove, portal and session ending. Combat can be a separate training atom later if desired.
+
+## UE-05 — Night, safe and crystal
+
+- UE-05A: `NativeShardNight.*` at `Guide_Safe` (1800,2700,0), native actor with a 1.05 m square / 24 cm tall stone plinth, dark blue sky dome, emissive moon, fixed seeded background stars and a separate set of world-space code stars. No camera-facing HUD text, no sky capture camera. The code field is fixed in space, about 58 degrees above horizon toward the bearing away from the hut. At >22 m the stars are scattered; between 22 m and 3 m they interpolate into dot-matrix 451, fully assembled at <=3 m after a short smoothing transition; walking away reverses it. Horizontal distance only, not gaze direction. The same proximity drives a cold downward spotlight; visible pool of light, no volumetric beam in V0. Tune HintStartDistance, HintFullDistance, HintResponse, HintYaw and HintLightLumens in Details. Violet square radar marker is the actual plinth location, only after briefing until crystal milestone. No pickup or code entry in A.
+- `Tools/Editor/setup_shard_night.py` generates five materials in `/Game/Shard/NightV0`, assigns Engine basic shapes, places one `Environment_Night`, modifies existing Sun/SkyLight/Atmosphere and adds one unbound `Night_Exposure` volume with fixed EV100 3. Directional light: artistic moonlight 8 lux, cool tint; real-time sky capture, dark unlit dome. No changes to Sandbox, Config, or old map geometry. Rerun reuses named assets and preserves placed night actor and existing exposure tuning; only lighting defaults are reapplied. Run with UE closed: `git add -N Source/TestFPS/Native/NativeShardNight.cpp Source/TestFPS/Native/NativeShardNight.h`, `bash Tools/ue.sh build && bash Tools/ue.sh night`. If UBT misses the new source, remove `Intermediate/Build` and rebuild. Open Shard, test no-flashlight readability, F and stove lighting, moon and star visibility, approach/retreat from multiple directions, 451 readable near plinth, marker after briefing, no collision from sky objects, restart. Commit generated assets/map after acceptance. UE rendering/build not executed by assistant; lighting requires visual tuning on local engine.
 
 ## UE-04 — Firewood and ignition
 
@@ -41,7 +46,7 @@
 - UE 5.8.4, `elkranio/TestFPS`, `master`, Windows / Git Bash, `E:\UE\TestFPS`. Standard template retained for comparison. Sandbox `/Game/Sandbox/Lvl_Sandbox` is the configured startup map; main gameplay map `/Game/Shard/Lvl_Shard` opened explicitly.
 - Native FPS pawn/controller/game mode/HUD in `Source/TestFPS/Native/`; Enhanced Input actions created in C++, WASD, mouse, hold Shift sprint, Space jump, F flashlight, center reticle. `FPS Player Settings` Actor in each test map overrides `.ini` at Play start; Details editing before Play, no compilation needed. Shard generator copied Sandbox tuning when created.
 - `Tools/ue.sh` calls PowerShell (`Tools/ue.ps1`) for build, editor, game and editor automation. `Tools/Editor/build_sandbox.py` and `build_shard.py` create levels once; `Tools/Blender/build_hut.py` generates FBX and procedural PBR wood textures; `Tools/Editor/import_hut.py` imports and binds meshes. Blender intermediates in `Saved/Automation/HutV1/`; `hut` checks Blender/UE success markers.
-- UE map 100 x 100 m, origin at hut guide; X forward/north, Y east in UE map convention. PlayerStart (-1600,0,110) cm. Layout guides: NPC, firewood, safe, combat, portal. Temporary flat floor/boundaries/daylight only. No level transition on entering house.
+- UE map 100 x 100 m, origin at hut guide; X forward/north, Y east in UE map convention. PlayerStart (-1600,0,110) cm. Layout guides: NPC, firewood, safe, combat, portal. Temporary flat floor/boundaries; fixed night installed in UE-05A. No level transition on entering house.
 
 ## Current house
 
@@ -62,11 +67,11 @@
 One small otherworldly shard, central hut, spirit NPC, three nearby destinations. Goal: light the stove, burn a crystal and open exit portal. First-person continuous map. Disposable prototype, single-player, placeholders allowed, no large GDD or production framework.
 
 1. Character control and feel: walk, sprint, mouse look, jump, ladder by E.
-2. Weapons: one melee (axe) and one firearm; aiming/shooting, equip/holster/body storage.
+2. Weapons: axe and equipment; firearm/aiming/shooting deferred as separate training work.
 3. World interaction: door, ladder up/down, item pickup/drop, tree/chop wood, 3-digit safe, stove shutter and fuel/ignition.
 4. NPC dialogue: spirit gives quest, simple exchange of info.
-5. Combat: one enemy type, player/enemy can die, guaranteed crystal drop.
-6. Quest loop: NPC explains escape -> matches and axe in loft -> wood from tree, code clue and safe with gun -> enemy drops crystal -> return, open stove, insert wood, light with matches, add crystal -> smoke becomes energy, portal opens. Short finale camera optional after core loop works. Use one crystal; no elaborate puzzle or physical tree simulation.
+5. Combat: optional separate training atom; no enemy or gun required for escape in revised core loop.
+6. Quest loop: NPC explains escape -> matches in loft and axe beside stove -> wood from tree, star clue and safe containing crystal -> return, open stove, insert wood, light with matches, add crystal -> smoke becomes energy, portal opens. Short finale camera optional after core loop works. Use one crystal; no elaborate puzzle or physical tree simulation.
 
 ## Work rules
 
