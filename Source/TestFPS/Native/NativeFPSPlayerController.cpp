@@ -14,6 +14,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 #include "NativeFPSPlayerSettings.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -28,6 +29,7 @@ void ANativeFPSPlayerController::BeginPlay()
 {
     Super::BeginPlay();
     Inventory.SetNum(InventoryCapacity);
+    CombatHealth = GetMaxHealth();
     const ANativeFPSPlayerSettings* Settings = ANativeFPSPlayerSettings::FindInWorld(GetWorld());
     if (Settings)
     {
@@ -111,6 +113,7 @@ void ANativeFPSPlayerController::SetupInputComponent()
     Input->BindAction(FireAction,ETriggerEvent::Started,this,&ANativeFPSPlayerController::UseEquipped);
     Input->BindAction(FireAction,ETriggerEvent::Completed,this,&ANativeFPSPlayerController::StopFire);
     Input->BindAction(FireAction,ETriggerEvent::Canceled,this,&ANativeFPSPlayerController::StopFire);
+    Input->BindAction(MakeAction(EKeys::R,EInputActionValueType::Boolean),ETriggerEvent::Started,this,&ANativeFPSPlayerController::RestartArena);
     Subsystem->AddMappingContext(MappingContext, 0);
     UE_LOG(LogTemp, Display, TEXT("NativeFPS: runtime input mapping ready"));
 }
@@ -233,6 +236,8 @@ void ANativeFPSPlayerController::PlayerTick(float DeltaTime)
 {
     Super::PlayerTick(DeltaTime);
     if (!IsLocalPlayerController() || !GetWorld()) return;
+    DamageFlash = FMath::Max(0.f,DamageFlash-DeltaTime*2.8f);
+    if (bCombatDead || bRestartRequested) return;
     if (IsDialogueActive())
     {
         if (!DialogueShade.IsValid() || !IsValid(GetPawn()))
@@ -315,7 +320,7 @@ void ANativeFPSPlayerController::UpdateFocus()
 void ANativeFPSPlayerController::ToggleFlashlight()
 {
     // Also available during automatic ladder traversal, not during conversation.
-    if (IsDialogueActive() || IsSafeFocusActive() || IsRitualActive()) return;
+    if (bCombatDead || IsDialogueActive() || IsSafeFocusActive() || IsRitualActive()) return;
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
         ControlledCharacter->ToggleFlashlight();
 }
@@ -603,4 +608,36 @@ FString ANativeFPSPlayerController::GetSafeFocusHint() const
 {
     if (!bSafeFocusActive || bSafeReturning || SafeTransitionLeft>0.f || !FocusedSafe.IsValid()) return FString();
     return FocusedSafe->IsUnlocked() ? TEXT("Unlocked") : TEXT("[A / D] Select wheel    [W / S] Change digit    [E] Back");
+}
+
+
+bool ANativeFPSPlayerController::IsCombatArena() const
+{
+    return GetWorld() && GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening"));
+}
+
+void ANativeFPSPlayerController::ReceiveEnemyDamage(float Damage)
+{
+    if (!IsCombatArena() || bCombatDead || bRestartRequested || !IsValid(GetPawn()) || Damage<=0.f) return;
+    CombatHealth = FMath::Max(0.f,CombatHealth-Damage);
+    DamageFlash = 1.f;
+    if (CombatHealth>0.f) return;
+    bCombatDead = true;
+    SetTraversalLocked(true);
+    if (auto* ControlledPawn = Cast<ANativeFPSCharacter>(GetPawn()))
+    {
+        ControlledPawn->StopJumping();
+        ControlledPawn->ConsumeMovementInputVector();
+        ControlledPawn->SetSprinting(false);
+        ControlledPawn->GetCharacterMovement()->StopMovementImmediately();
+        ControlledPawn->GetCharacterMovement()->DisableMovement();
+    }
+}
+
+void ANativeFPSPlayerController::RestartArena()
+{
+    if (!IsCombatArena() || bRestartRequested) return;
+    bRestartRequested = true;
+    SetTraversalLocked(true);
+    UGameplayStatics::OpenLevel(this,FName(TEXT("/Game/Awakening/Lvl_Awakening")));
 }

@@ -8,6 +8,8 @@ class APawn;
 class USceneComponent;
 class UStaticMeshComponent;
 class UMaterialInterface;
+class UPointLightComponent;
+class ANativeFPSPlayerController;
 
 // Humanoid enemy; segmented mesh hit zones, procedural locomotion and death.
 UCLASS(NotBlueprintable, meta=(DisplayName="Humanoid Training Dummy"))
@@ -21,15 +23,33 @@ public:
     UPROPERTY(EditAnywhere, Category="AI")
     bool bEnableAI = true;
     UPROPERTY(EditAnywhere, Category="AI", meta=(ClampMin="0"))
-    float DetectionRange = 2600.f;
+    float DetectionRange = 6500.f;
     UPROPERTY(EditAnywhere, Category="AI", meta=(ClampMin="0"))
     float MoveSpeed = 245.f;
     UPROPERTY(EditAnywhere, Category="AI", meta=(ClampMin="100"))
-    float StopDistance = 250.f;
+    float StopDistance = 800.f;
     UPROPERTY(EditAnywhere, Category="AI", meta=(ClampMin="1"))
     float TurnSpeed = 360.f;
     UPROPERTY(VisibleInstanceOnly, Category="AI")
     bool bAlerted = false;
+    UPROPERTY(EditAnywhere, Category="AI")
+    bool bStartAlerted = true;
+    UPROPERTY(EditAnywhere, Category="Combat")
+    bool bEnableAttack = true;
+    UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="0"))
+    float AttackDamage = 12.f;
+    UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="100"))
+    float AttackRange = 950.f;
+    UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="0.1"))
+    float AttackWindup = .55f;
+    UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="0.1"))
+    float AttackCooldown = 2.2f;
+    UPROPERTY(EditAnywhere, Category="Combat")
+    bool bRespawn = true;
+    UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="0"))
+    float CorpseSeconds = 2.f;
+    UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="0"))
+    float RespawnDelay = 1.f;
     UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="1"))
     float MaxHealth = 100.f;
     UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="0"))
@@ -97,6 +117,15 @@ private:
     bool CanSeePlayer(const APawn* Target) const;
     bool ClearPath(const FVector& From, const FVector& To, const APawn* IgnoreTarget) const;
     void PlanRoute(const FVector& Goal, const APawn* Target);
+    UPROPERTY(VisibleAnywhere, Category="Combat")
+    TObjectPtr<UPointLightComponent> ChargeLight;
+    FTransform HomeTransform;
+    float AttackClock = 0.f;
+    float ChargeAge = -1.f;
+    bool bCorpseHidden = false;
+    void CancelAttack();
+    void TickAttack(float DeltaSeconds, ANativeFPSPlayerController* Player);
+    void TryRespawn();
     void BeginDeath();
     void RestoreHit();
     void ApplyMaterials();

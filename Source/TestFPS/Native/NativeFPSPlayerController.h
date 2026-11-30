@@ -37,6 +37,12 @@ public:
     FString GetSafeFocusHint() const;
     float GetFirearmSpreadDegrees() const;
     bool IsRitualActive() const { return bRitualActive; }
+    bool IsCombatArena() const;
+    bool IsCombatDead() const { return bCombatDead; }
+    float GetHealth() const { return CombatHealth; }
+    float GetMaxHealth() const { return FMath::Max(1.f,MaxCombatHealth); }
+    float GetDamageFlash() const { return DamageFlash; }
+    void ReceiveEnemyDamage(float Damage);
 
 protected:
     virtual void PlayerTick(float DeltaTime) override;
@@ -45,6 +51,13 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    UPROPERTY(Config, EditDefaultsOnly, Category="Combat", meta=(ClampMin="1"))
+    float MaxCombatHealth = 100.f;
+    float CombatHealth = 100.f;
+    float DamageFlash = 0.f;
+    bool bCombatDead = false;
+    bool bRestartRequested = false;
+    void RestartArena();
     bool BeginRitual(ANativeStove* Stove);
     void TickRitual(float DeltaTime);
     bool bRitualActive = false;

@@ -22,6 +22,39 @@ void ANativeFPSHUD::DrawHUD()
     if (const auto* Controller = Cast<ANativeFPSPlayerController>(GetOwningPlayerController()))
     {
         if (Controller->IsRitualActive()) return;
+        if (Controller->IsCombatArena())
+        {
+            const float W = Canvas->ClipX, H = Canvas->ClipY;
+            const float Scale = FMath::Clamp(H/1080.f,.55f,2.f);
+            const float Flash = Controller->GetDamageFlash();
+            if (Flash>0.f) DrawRect(FLinearColor(.7f,.025f,.015f,.22f*Flash),0,0,W,H);
+            if (Controller->IsCombatDead())
+            {
+                DrawRect(FLinearColor(.06f,.008f,.008f,.8f),0,0,W,H);
+                if (GEngine)
+                {
+                    auto Center = [this,W,Scale](const FString& Message,float Y,float Size,FLinearColor Color)
+                    {
+                        UFont* Font = GEngine->GetMediumFont();
+                        float TW=0.f,TH=0.f;
+                        GetTextSize(Message,TW,TH,Font,Size*Scale);
+                        DrawText(Message,Color,(W-TW)*.5f,Y,Font,Size*Scale);
+                    };
+                    Center(TEXT("YOU DIED"),H*.43f,2.f,FLinearColor(1.f,.3f,.24f));
+                    Center(TEXT("[R] Restart"),H*.54f,1.2f,FLinearColor::White);
+                }
+                return;
+            }
+            if (GEngine)
+            {
+                const float HP = Controller->GetHealth(), Max = Controller->GetMaxHealth();
+                const float X0=28.f*Scale,Y0=H-78.f*Scale;
+                DrawText(FString::Printf(TEXT("HP  %.0f / %.0f"),HP,Max),FLinearColor::White,X0,Y0-26.f*Scale,GEngine->GetMediumFont(),Scale);
+                DrawRect(FLinearColor(0,0,0,.7f),X0,Y0,220.f*Scale,10.f*Scale);
+                DrawRect(FLinearColor(.75f,.12f,.1f),X0,Y0,220.f*Scale*FMath::Clamp(HP/Max,0.f,1.f),10.f*Scale);
+                DrawText(TEXT("[R] Restart"),FLinearColor(.8f,.8f,.8f),X0,Y0+16.f*Scale,GEngine->GetSmallFont(),Scale);
+            }
+        }
         if (Controller->IsSafeFocusActive())
         {
             const FString Hint = Controller->GetSafeFocusHint();

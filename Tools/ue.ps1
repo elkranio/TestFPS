@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove', 'items', 'tree', 'stove-fx', 'night', 'safe', 'ritual', 'pistol', 'rifle', 'training')]
+    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove', 'items', 'tree', 'stove-fx', 'night', 'safe', 'ritual', 'pistol', 'rifle', 'training', 'combat')]
     [string]$Action = 'info',
     [string]$Map = ''
 )
@@ -192,6 +192,22 @@ switch ($Action) {
             throw "Training installation failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
         }
         Write-Host 'TRAINING OK: /Game/Awakening/Lvl_Awakening'
+    }
+    'combat' {
+        if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {
+            throw 'Close Unreal Editor before installing combat arena.'
+        }
+        $projectDir = Split-Path -Parent $project
+        $cmdEditor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+        $script = Join-Path $PSScriptRoot 'Editor\setup_combat_arena.py'
+        $marker = Join-Path $projectDir 'Saved\Automation\CombatArena\unreal.ok'
+        if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+        $editorArgs = '"{0}" -ExecutePythonScript="{1}" -unattended -nosplash -NoSound -stdout -FullStdOutLogOutput' -f $project, $script
+        $process = Start-Process -FilePath $cmdEditor -ArgumentList $editorArgs -WorkingDirectory $projectDir -Wait -PassThru -NoNewWindow
+        if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $marker)) {
+            throw "Combat arena installation failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
+        }
+        Write-Host 'COMBAT ARENA OK: /Game/Awakening/Lvl_Awakening'
     }
     { $_ -in @('sandbox', 'shard') } {
         if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {
