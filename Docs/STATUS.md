@@ -2,14 +2,16 @@
 
 ## Handoff
 
-- Last committed green baseline: `9261048` (`master`), UE-08C combat loop accepted as good enough. Both playable scenes complete; scope frozen (no new gameplay mechanics).
-- Current delivered atom: **UE-09A — Quest HUD polish and packaged build workflow**. Pending editor and packaged Win64 play acceptance.
-- Next: polish Shard dialogue and interaction feedback readability, then a limited visual pass (Shade/environment if needed), final packaged smoke test and demo recording. Awakening remains the accepted basic gunplay proof of concept.
+- Last committed green baseline: `b3812a4` (`master`), UE-09A quest HUD accepted in packaged Win64 executable; Zen store disabled to fix staging. Both playable scenes complete; no new gameplay mechanics.
+- Current delivered atom: **UE-09B — Crosshair prompt and notice polish**. Pending local visual acceptance.
+- Next: Shard dialogue and safe control hint readability, then limited visual pass (Shade/environment if needed), final packaged smoke test and demo recording.
 
 ## UE-09 — Final polish and demo
 
+- UE-09B: shared `GetInteractionPrompt()` presentation only in `NativeFPSHUD.cpp`; actions use gold keycaps and light text on dark slate, notices retain plain text, measured 24 px logical text height at 1080p, 38 px rows, width constrained to viewport, stove dual actions on separate rows. Panel below reticle/firearm spread ring; cyan focus cross only for action prompts without firearm. Existing prompts, priority and notice lifetime unchanged. Dialogue, safe hint, quest and inventory untouched. Test E/LMB, both stove actions, missing fuel, pickup/drop, narrow window, combat hit notice and packaged EXE. Build only, no new assets. UE not executed by assistant.
+
 - UE-09A changes only the Shard quest presentation in `NativeFPSHUD.cpp`: one dark slate card with gold accent, MAIN QUEST label, larger measured text heights (16/30/22 px at 1080p), 420 px logical width, 34 px objective rows, legible completion checks, segmented progress and completed/total counter after briefing. Scale from Canvas height, limit width on narrow windows, fit text to available space; same objective strings, state and update timing. Dialogue, interaction prompt, radar, hotbar and Awakening HUD untouched. No new fonts/assets/maps. Test before and after briefing, partial and full completion, update notice, 720p/1080p/1440p, editor and packaged EXE.
-- `bash Tools/ue.sh package` invokes UAT BuildCookRun for TestFPS Win64 Development, cook/stage/pak/archive both Shard and Awakening, output `Saved/Builds/Win64-Development/Windows/TestFPS.exe` (prints actual root EXE path). `GameDefaultMap` is Shard; EditorStartupMap stays Sandbox. Both runtime maps listed in packaging config and UAT map arguments because ritual loads Awakening by name. Build output ignored by Git; distribute entire platform folder, not just executable. Close editor/game before packaging. Verify actual startup, font sizes at fixed resolutions, full ritual map transition and Awakening R restart in the packaged executable. UE/UAT and visual verification not executed by assistant.
+- `bash Tools/ue.sh package` invokes UAT BuildCookRun for TestFPS Win64 Development, cook/stage/pak/archive both Shard and Awakening, output `Saved/Builds/Win64-Development/TestFPS.exe` (prints actual root EXE path). `GameDefaultMap` is Shard; EditorStartupMap stays Sandbox. `bUseZenStore=False` is committed in packaging config after Zen staging failed despite successful build/cook; DDC untouched. Both runtime maps listed in packaging config and UAT map arguments because ritual loads Awakening by name. Build output ignored by Git; distribute entire Win64-Development folder, not just executable. Close editor/game before packaging. Verify actual startup, font sizes at fixed resolutions, full ritual map transition and Awakening R restart in the packaged executable. UE/UAT and visual verification not executed by assistant.
 
 ## UE-08 — Combat enemies and weapons
 

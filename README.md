@@ -37,7 +37,7 @@ Close Unreal before building or running asset automation. `hut-interactions` ins
 
 ## Packaged demo (Windows)
 
-Close Unreal and any running packaged game. `bash Tools/ue.sh package` uses Unreal Automation Tool to build, cook and archive a real Win64 Development game with both Shard and Awakening. Launch the root `TestFPS.exe` at the path printed on success (normally `Saved/Builds/Win64-Development/Windows/TestFPS.exe`). It starts in Shard; the existing ritual loads Awakening. For resolution testing pass `-windowed -ResX=1920 -ResY=1080 -log` to the executable; repeat with other resolutions. Distribute the entire platform folder, not only the EXE; do not commit `Saved/` output. The editor startup map is unchanged.
+Close Unreal and any running packaged game. `bash Tools/ue.sh package` uses Unreal Automation Tool to build, cook and archive a real Win64 Development game with both Shard and Awakening. Launch the root `TestFPS.exe` at the path printed on success (normally `Saved/Builds/Win64-Development/TestFPS.exe`). It starts in Shard; the existing ritual loads Awakening. For resolution testing pass `-windowed -ResX=1920 -ResY=1080 -log` to the executable; repeat with other resolutions. Packaging uses `bUseZenStore=False` to avoid the observed Zen staging connection failure; DDC is unchanged. Distribute the entire `Win64-Development` folder, not only the EXE; do not commit `Saved/` output. The editor startup map is unchanged.
 
 ## Handoff rule
 

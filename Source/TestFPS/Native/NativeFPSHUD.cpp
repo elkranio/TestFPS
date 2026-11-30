@@ -81,10 +81,12 @@ void ANativeFPSHUD::DrawHUD()
     const float Y = Canvas->ClipY * 0.5f;
     const auto* AimPC = Cast<ANativeFPSPlayerController>(GetOwningPlayerController());
     const float Spread = AimPC ? AimPC->GetFirearmSpreadDegrees() : -1.f;
+    float ReticleRadius = 5.f;
     if (Spread>=0.f && AimPC->PlayerCameraManager)
     {
         const float HalfFov = FMath::DegreesToRadians(AimPC->PlayerCameraManager->GetFOVAngle()*.5f);
         const float Radius = FMath::Max(4.f, X*FMath::Tan(FMath::DegreesToRadians(Spread))/FMath::Max(.01f,FMath::Tan(HalfFov)));
+        ReticleRadius = Radius;
         DrawRect(FLinearColor::Black,X-2,Y-2,4,4);
         DrawRect(FLinearColor::White,X-1,Y-1,2,2);
         for (int32 I=0; I<64; ++I)
@@ -107,15 +109,93 @@ void ANativeFPSHUD::DrawHUD()
     if (const auto* PC = Cast<ANativeFPSPlayerController>(GetOwningPlayerController()))
     {
         const FString Prompt = PC->GetInteractionPrompt();
-        if (!Prompt.IsEmpty() && GEngine)
+        if (!Prompt.IsEmpty() && GEngine && Canvas->ClipX>0.f && Canvas->ClipY>0.f)
         {
-            DrawLine(X-5.f,Y,X+5.f,Y,FLinearColor(.42f,.82f,1.f),1.5f);
-            DrawLine(X,Y-5.f,X,Y+5.f,FLinearColor(.42f,.82f,1.f),1.5f);
-            float W=0.f,H=0.f;
-            UFont* Font = GEngine->GetMediumFont();
-            GetTextSize(Prompt,W,H,Font,1.f);
-            DrawRect(FLinearColor(0.f,0.f,0.f,.65f),X-W*.5f-8.f,Y+22.f,W+16.f,H+8.f);
-            DrawText(Prompt,FLinearColor::White,X-W*.5f,Y+26.f,Font,1.f);
+            UFont* Font = GEngine->GetLargeFont();
+            if (!Font) Font = GEngine->GetMediumFont();
+            if (Font)
+            {
+                const float S = FMath::Min(FMath::Clamp(Canvas->ClipY/1080.f,.5f,2.f),Canvas->ClipX/900.f);
+                float MeasureW=0.f, MeasureH=0.f;
+                GetTextSize(TEXT("Ag"),MeasureW,MeasureH,Font,1.f);
+                const float TextScale = 24.f*S/FMath::Max(1.f,MeasureH);
+                const float Padding = 14.f*S, Gap = 10.f*S, KeyPadding = 9.f*S;
+                const float RowH = 38.f*S;
+                const float MaxInner = FMath::Max(1.f,Canvas->ClipX*.84f-2.f*Padding);
+                const FLinearColor Gold(.95f,.77f,.40f,1.f);
+                const FLinearColor White(.96f,.97f,.99f,1.f);
+                const FLinearColor Background(.018f,.026f,.041f,.94f);
+                struct FPromptRow { FString Key; FString Body; float KeyW=0.f; float BodyW=0.f; float Scale=1.f; };
+                TArray<FString> Lines;
+                // The stove exposes two independent actions in a single prompt.
+                // Keep their bindings legible instead of shrinking a long inline string.
+                if (Prompt.StartsWith(TEXT("["))) Prompt.ParseIntoArray(Lines,TEXT("  /  "),true);
+                else Lines.Add(Prompt);
+                TArray<FPromptRow> Rows;
+                float InnerWidth=0.f;
+                bool bHasAction=false;
+                for (const FString& Line : Lines)
+                {
+                    FPromptRow Row;
+                    Row.Body=Line.TrimStartAndEnd();
+                    int32 Close=INDEX_NONE;
+                    if (Row.Body.StartsWith(TEXT("[")) && Row.Body.FindChar(TCHAR(']'),Close) && Close>1 && Close<=8)
+                    {
+                        Row.Key=Row.Body.Mid(1,Close-1);
+                        Row.Body=Row.Body.Mid(Close+1).TrimStartAndEnd();
+                        bHasAction=true;
+                    }
+                    Row.Scale=TextScale;
+                    GetTextSize(Row.Body,Row.BodyW,MeasureH,Font,Row.Scale);
+                    if (!Row.Key.IsEmpty())
+                    {
+                        GetTextSize(Row.Key,Row.KeyW,MeasureH,Font,Row.Scale);
+                        Row.KeyW+=2.f*KeyPadding;
+                    }
+                    const float Reserved=Row.Key.IsEmpty()?0.f:Row.KeyW+Gap;
+                    const float Available=FMath::Max(1.f,MaxInner-Reserved);
+                    if (Row.BodyW>Available)
+                    {
+                        Row.Scale*=Available/Row.BodyW;
+                        GetTextSize(Row.Body,Row.BodyW,MeasureH,Font,Row.Scale);
+                    }
+                    InnerWidth=FMath::Max(InnerWidth,Reserved+Row.BodyW);
+                    Rows.Add(MoveTemp(Row));
+                }
+                const float Width=InnerWidth+2.f*Padding;
+                const float Height=Rows.Num()*RowH+12.f*S;
+                const float Left=X-Width*.5f;
+                // Keep feedback outside the actual firearm spread ring as well.
+                const float Top=FMath::Min(Y+FMath::Max(35.f*S,ReticleRadius+12.f*S),Canvas->ClipY-Height-12.f*S);
+                DrawRect(FLinearColor(0.f,0.f,0.f,.26f),Left+2.f*S,Top+3.f*S,Width,Height);
+                DrawRect(Background,Left,Top,Width,Height);
+                DrawRect(Gold,Left,Top,3.f*S,Height);
+                float RowY=Top+6.f*S;
+                for (const FPromptRow& Row : Rows)
+                {
+                    const float Reserved=Row.Key.IsEmpty()?0.f:Row.KeyW+Gap;
+                    float RowX=X-(Reserved+Row.BodyW)*.5f;
+                    if (!Row.Key.IsEmpty())
+                    {
+                        const float KeyH=30.f*S;
+                        const float KeyY=RowY+(RowH-KeyH)*.5f;
+                        DrawRect(Gold,RowX,KeyY,Row.KeyW,KeyH);
+                        float KW=0.f,KH=0.f;
+                        GetTextSize(Row.Key,KW,KH,Font,TextScale);
+                        DrawText(Row.Key,Background,RowX+(Row.KeyW-KW)*.5f,RowY+(RowH-KH)*.5f,Font,TextScale);
+                        RowX+=Reserved;
+                    }
+                    float BW=0.f,BH=0.f;
+                    GetTextSize(Row.Body,BW,BH,Font,Row.Scale);
+                    DrawText(Row.Body,White,RowX,RowY+(RowH-BH)*.5f,Font,Row.Scale);
+                    RowY+=RowH;
+                }
+                if (bHasAction && Spread<0.f)
+                {
+                    DrawLine(X-5.f,Y,X+5.f,Y,FLinearColor(.42f,.82f,1.f),1.5f);
+                    DrawLine(X,Y-5.f,X,Y+5.f,FLinearColor(.42f,.82f,1.f),1.5f);
+                }
+            }
         }
     }
     DrawRadar();
