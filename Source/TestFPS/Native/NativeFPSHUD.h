@@ -11,4 +11,14 @@ class TESTFPS_API ANativeFPSHUD : public AHUD
 
 public:
     virtual void DrawHUD() override;
+
+protected:
+    virtual void BeginPlay() override;
+
+private:
+    TWeakObjectPtr<AActor> HutMarker;
+    double NextRadarScan = 0.0;
+    float RadarRange = 5000.f;
+    float RadarDiameter = 220.f;
+    void DrawRadar();
 };

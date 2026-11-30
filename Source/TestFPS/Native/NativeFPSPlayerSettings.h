@@ -46,4 +46,11 @@ public:
 
     UPROPERTY(EditAnywhere, Category="FPS|Flashlight", meta=(ClampMin="5", ClampMax="80", Units="deg"))
     float FlashlightOuterAngle = 38.f;
+
+    UPROPERTY(EditAnywhere, Category="FPS|Radar", meta=(ClampMin="500", ClampMax="15000", Units="cm"))
+    float RadarRange = 5000.f;
+
+    // Diameter in reference pixels at 1080p; scales with viewport height.
+    UPROPERTY(EditAnywhere, Category="FPS|Radar", meta=(ClampMin="120", ClampMax="400"))
+    float RadarDiameter = 220.f;
 };
