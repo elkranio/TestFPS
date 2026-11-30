@@ -64,19 +64,36 @@ void ANativeHutDoor::BeginPlay()
         UE_LOG(LogTemp, Error, TEXT("HutDoor: unexpected length %.1f"), PanelLength);
         return;
     }
+    // Stretch the leaf along its open direction about the hinge, not its mesh origin.
+    // Both imported meshes share the same origin; transform the hardware identically.
+    const float FitScale = FMath::Clamp(ClosedLeafWidth,100.f,135.f)/PanelLength;
+    PanelLength *= FitScale;
     // Move original render meshes with the native hinge; collision is a simple box.
-    auto AttachVisual = [this](AStaticMeshActor* MeshActor)
+    auto AttachVisual = [this, FitScale](AStaticMeshActor* MeshActor)
     {
         if (!IsValid(MeshActor)) return;
         auto* MeshComp = MeshActor->GetStaticMeshComponent();
         MeshComp->SetMobility(EComponentMobility::Movable);
         MeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         MeshActor->AttachToActor(this, FAttachmentTransformRules::KeepWorldTransform);
+        auto* MeshRoot = MeshActor->GetRootComponent();
+        FVector RelativePosition = MeshRoot->GetRelativeLocation();
+        RelativePosition.X *= FitScale;
+        RelativePosition.Z += LeafVerticalOffset;
+        // FBX actors can be mirrored/rotated by 90 or 180 degrees. Find the mesh axis
+        // that is aligned with the hinge's local X rather than assuming mesh X.
+        const FVector AlongMesh = MeshRoot->GetRelativeTransform().GetRotation()
+            .UnrotateVector(FVector::ForwardVector).GetAbs();
+        FVector RelativeScale = MeshRoot->GetRelativeScale3D();
+        if (AlongMesh.X >= AlongMesh.Y) RelativeScale.X *= FitScale;
+        else RelativeScale.Y *= FitScale;
+        MeshRoot->SetRelativeLocation(RelativePosition);
+        MeshRoot->SetRelativeScale3D(RelativeScale);
     };
     AttachVisual(VisualActor);
     AttachVisual(HardwareActor);
     DoorBox->SetBoxExtent(FVector(PanelLength*.5f, 6.f, Extent.Z));
-    DoorBox->SetRelativeLocation(FVector(PanelLength*.5f,0,0));
+    DoorBox->SetRelativeLocation(FVector(PanelLength*.5f,0,LeafVerticalOffset));
     CurrentAngle = GoalAngle = OpenDegrees;
     SetActorRotation(DirectionAt(CurrentAngle).Rotation());
     DoorBox->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -171,6 +188,37 @@ ANativeHutLadder::ANativeHutLadder()
 {
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.bStartWithTickEnabled = false;
+    FocusBox = CreateDefaultSubobject<UBoxComponent>(TEXT("LadderFocusVolume"));
+    FocusBox->SetupAttachment(GetRootComponent());
+    FocusBox->SetBoxExtent(FVector(16.f,50.f,180.f));
+    FocusBox->SetRelativeLocation(FVector(0,0,197.f));
+    FocusBox->SetCollisionObjectType(ECC_WorldDynamic);
+    FocusBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+    FocusBox->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+    FocusBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    FocusBox->SetGenerateOverlapEvents(false);
+    FocusBox->SetHiddenInGame(true);
+}
+
+void ANativeHutLadder::BeginPlay()
+{
+    Super::BeginPlay();
+    if (!IsValid(VisualActor))
+    {
+        FocusBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        return;
+    }
+    FVector Center, Extent;
+    VisualActor->GetActorBounds(false,Center,Extent);
+    FocusBox->SetWorldLocation(Center);
+    FocusBox->SetBoxExtent(FVector(
+        FMath::Max(16.f,static_cast<float>(FVector::DotProduct(Extent,GetActorForwardVector().GetAbs()))+4.f),
+        FVector::DotProduct(Extent,GetActorRightVector().GetAbs())+5.f,
+        Extent.Z+8.f));
+    // Reassert after loading existing map instances. Not a physical blocker.
+    FocusBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    FocusBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+    FocusBox->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
 }
 
 FString ANativeHutLadder::GetPrompt(const ANativeFPSCharacter* Pawn) const
@@ -180,13 +228,24 @@ FString ANativeHutLadder::GetPrompt(const ANativeFPSCharacter* Pawn) const
         ? TEXT("[E] Descend") : TEXT("[E] Climb");
 }
 
-bool ANativeHutLadder::ClearSegment(ANativeFPSCharacter* Pawn, const FVector& From, const FVector& To) const
+bool ANativeHutLadder::ClearSegment(ANativeFPSCharacter* Pawn, const FVector& From, const FVector& To, FString& Blocker) const
 {
     if (From.Equals(To,.1f)) return true;
     const auto* Capsule = Pawn->GetCapsuleComponent();
-    const FCollisionShape Shape = FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight());
+    // A grounded capsule can be touching a floor triangle at the start. Remove
+    // 2 cm of height for preflight only, without narrowing the horizontal envelope.
+    // Actual traversal still uses the original capsule with swept movement.
+    const float Radius = Capsule->GetScaledCapsuleRadius();
+    const float Half = FMath::Max(Radius,Capsule->GetScaledCapsuleHalfHeight()-2.f);
+    const FCollisionShape Shape = FCollisionShape::MakeCapsule(Radius,Half);
     FCollisionQueryParams Params(SCENE_QUERY_STAT(HutLadderPath),false,Pawn);
-    return !GetWorld()->SweepTestByChannel(From,To,FQuat::Identity,ECC_Pawn,Shape,Params);
+    Params.AddIgnoredActor(this); // the visibility-only focus volume is not geometry
+    FHitResult Hit;
+    if (!GetWorld()->SweepSingleByChannel(Hit,From,To,FQuat::Identity,ECC_Pawn,Shape,Params)) return true;
+    Blocker = FString::Printf(TEXT("%s / %s at %s (start overlap=%d, from %s to %s)"),
+        *GetNameSafe(Hit.GetActor()),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactPoint.ToCompactString(),
+        Hit.bStartPenetrating?1:0,*From.ToCompactString(),*To.ToCompactString());
+    return false;
 }
 
 bool ANativeHutLadder::BuildRoute(ANativeFPSCharacter* Pawn)
@@ -195,43 +254,72 @@ bool ANativeHutLadder::BuildRoute(ANativeFPSCharacter* Pawn)
     const FVector Forward = GetActorForwardVector().GetSafeNormal2D();
     const FVector Side = GetActorRightVector().GetSafeNormal2D();
     const float Half = Pawn->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-    const float Lower = Base.Z+BottomFloor+Half+3.f;
-    const float Upper = Base.Z+TopFloor+Half+3.f;
-    FVector Low = Base+Forward*RailOffset; Low.Z = Lower;
-    FVector High = Low; High.Z = Upper;
-    FVector Exit = Base+Forward*TopExitOffset; Exit.Z = Upper;
+    const float Lower = Base.Z+BottomFloor+Half+6.f;
+    const float Upper = Base.Z+TopFloor+Half+6.f;
     const FVector Start = Pawn->GetActorLocation();
     bDescending = Start.Z>(Lower+Upper)*.5f;
-    const FVector Entry = bDescending ? Exit : Low;
-    FVector Lifted = Start; Lifted.Z = Entry.Z;
-    TArray<TArray<FVector>> Candidates;
-    Candidates.Add({Lifted,Entry});
-    // Try either side of the rails when approached from the back.
-    for (const float Sign : {-1.f,1.f})
-    {
-        const float Bypass = 105.f;
-        FVector A = Base+Side*Sign*Bypass-Forward*70.f; A.Z = Entry.Z;
-        FVector B = Entry+Side*Sign*Bypass;
-        Candidates.Add({Lifted,A,B,Entry});
-        Candidates.Add({Lifted,B,Entry});
-    }
+    const FVector Lifted(Start.X,Start.Y,bDescending?Upper:Lower);
     float Best = TNumericLimits<float>::Max();
+    FString FirstBlock, LastBlock;
+    int32 Attempts = 0;
     Route.Reset();
-    for (auto& Candidate : Candidates)
+    // The hatch is 170 x 160 cm. Shift the climbing line slightly across its
+    // width if necessary. At loft height the pitched roof makes the old fixed
+    // forward-only exit fragile; also try exits onto either side of the hatch.
+    for (const float Offset : {0.f,-25.f,25.f,-35.f,35.f})
     {
-        if (bDescending) { Candidate.Add(High); Candidate.Add(Low); }
-        else { Candidate.Add(High); Candidate.Add(Exit); }
-        FVector Prev = Start;
-        float Length = 0.f;
-        bool bClear = true;
-        for (const FVector& Point : Candidate)
+        FVector Low = Base+Forward*RailOffset+Side*Offset; Low.Z = Lower;
+        FVector High = Low; High.Z = Upper;
+        TArray<FVector> Exits;
+        Exits.Add(Base+Forward*TopExitOffset+Side*Offset);
+        Exits.Add(Base+Forward*RailOffset+Side*135.f);
+        Exits.Add(Base+Forward*RailOffset-Side*135.f);
+        for (FVector Exit : Exits)
         {
-            if (!ClearSegment(Pawn,Prev,Point)) { bClear = false; break; }
-            Length += FVector::Distance(Prev,Point); Prev = Point;
+            Exit.Z = Upper;
+            const FVector Entry = bDescending ? Exit : Low;
+            TArray<TArray<FVector>> Candidates;
+            Candidates.Add({Lifted,Entry});
+            if (!bDescending)
+            {
+                // Walk around the back of either rail rather than through it.
+                for (const float Sign : {-1.f,1.f})
+                {
+                    const float Bypass = 105.f;
+                    FVector A = Base+Side*Sign*Bypass-Forward*70.f; A.Z = Lower;
+                    FVector B = Base+Side*Sign*Bypass+Forward*RailOffset; B.Z = Lower;
+                    Candidates.Add({Lifted,A,B,Entry});
+                    Candidates.Add({Lifted,B,Entry});
+                }
+            }
+            for (auto& Candidate : Candidates)
+            {
+                if (bDescending) { Candidate.Add(High); Candidate.Add(Low); }
+                else { Candidate.Add(High); Candidate.Add(Exit); }
+                FVector Prev = Start;
+                float Length = 0.f;
+                bool bClear = true;
+                ++Attempts;
+                for (const FVector& Point : Candidate)
+                {
+                    if (!ClearSegment(Pawn,Prev,Point,LastBlock))
+                    {
+                        if (FirstBlock.IsEmpty()) FirstBlock = LastBlock;
+                        bClear = false; break;
+                    }
+                    Length += FVector::Distance(Prev,Point); Prev = Point;
+                }
+                if (bClear && Length < Best) { Best = Length; Route = Candidate; }
+            }
         }
-        if (bClear && Length < Best) { Best = Length; Route = Candidate; }
     }
-    return Route.Num()>0;
+    if (Route.IsEmpty())
+    {
+        UE_LOG(LogTemp, Warning, TEXT("[HutLadder] no route after %d attempts. First: %s; Last: %s"),Attempts,*FirstBlock,*LastBlock);
+        return false;
+    }
+    UE_LOG(LogTemp, Display, TEXT("[HutLadder] %s: %d waypoints, %.0f cm"),bDescending?TEXT("descend"):TEXT("climb"),Route.Num(),Best);
+    return true;
 }
 
 void ANativeHutLadder::Interact(ANativeFPSPlayerController* Player)
@@ -269,6 +357,8 @@ void ANativeHutLadder::Tick(float DeltaSeconds)
     Pawn->SetActorLocation(Next,true,&Hit);
     if (Hit.bBlockingHit && !Pawn->GetActorLocation().Equals(Next,1.f))
     {
+        UE_LOG(LogTemp, Warning, TEXT("[HutLadder] traversal blocked at waypoint %d by %s / %s, start overlap=%d, target=%s"),
+            Waypoint,*GetNameSafe(Hit.GetActor()),*GetNameSafe(Hit.GetComponent()),Hit.bStartPenetrating?1:0,*Target.ToCompactString());
         Player->ShowInteractionNotice(TEXT("Ladder path blocked")); Finish(); return;
     }
     if (Pawn->GetActorLocation().Equals(Target,.5f))

@@ -43,6 +43,11 @@ public:
     float TravelSeconds = .4f;
     UPROPERTY(EditAnywhere, Category="Door", meta=(ClampMin="50"))
     float PushSpeed = 240.f;
+    // The imported open leaf was 110 cm wide; the closed opening needs overlap at both jambs.
+    UPROPERTY(EditAnywhere, Category="Door|Fit", meta=(ClampMin="100", ClampMax="135"))
+    float ClosedLeafWidth = 122.f;
+    UPROPERTY(EditAnywhere, Category="Door|Fit", meta=(ClampMin="-10", ClampMax="10"))
+    float LeafVerticalOffset = -2.5f;
     UPROPERTY(EditInstanceOnly, Category="Door")
     float HingeSideSign = 1.f;
     virtual FString GetPrompt(const ANativeFPSCharacter* Pawn) const override;
@@ -88,15 +93,19 @@ public:
     virtual FString GetPrompt(const ANativeFPSCharacter* Pawn) const override;
     virtual void Interact(ANativeFPSPlayerController* Player) override;
 protected:
+    virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+    // Full ladder hit target: visibility trace only, never a movement obstacle.
+    UPROPERTY(VisibleAnywhere, Category="Ladder")
+    TObjectPtr<UBoxComponent> FocusBox;
     TWeakObjectPtr<ANativeFPSPlayerController> ActivePlayer;
     TWeakObjectPtr<ANativeFPSCharacter> ActivePawn;
     TArray<FVector> Route;
     int32 Waypoint = 0;
     bool bDescending = false;
-    bool ClearSegment(ANativeFPSCharacter* Pawn, const FVector& From, const FVector& To) const;
+    bool ClearSegment(ANativeFPSCharacter* Pawn, const FVector& From, const FVector& To, FString& Blocker) const;
     bool BuildRoute(ANativeFPSCharacter* Pawn);
     void Finish();
 };
