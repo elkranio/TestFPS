@@ -1,10 +1,10 @@
-"""Install Shade V0 on the existing Shard map. Idempotent placement; no hut changes."""
+"""Install Shade V1 on the existing Shard map. Idempotent placement; no hut changes."""
 from pathlib import Path
 import math
 import unreal
 
 MAP='/Game/Shard/Lvl_Shard'
-DEST='/Game/Shard/ShadeV0'
+DEST='/Game/Shard/ShadeV1'
 OUT=Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()))/'Automation'/'ShadeV0'
 LIB=unreal.EditorAssetLibrary
 EDIT=unreal.MaterialEditingLibrary
@@ -62,8 +62,21 @@ def material(name,color,kind,texture=None):
             sample.set_editor_property('sampler_type',unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
             link(sample,'R',mul,'A'); link(p,'',mul,'B')
             connect(c,'',MP.MP_EMISSIVE_COLOR); connect(mul,'',MP.MP_OPACITY)
+    elif kind=='void':
+        mat.set_editor_property('shading_model',unreal.MaterialShadingModel.MSM_UNLIT)
+        connect(c,'',MP.MP_EMISSIVE_COLOR)
     else:
         connect(c,'',MP.MP_BASE_COLOR)
+        # Low intensity blue edge light, independent of the night exposure.
+        # Fresnel preserves a dark front while making the silhouette legible.
+        fresnel=node(unreal.MaterialExpressionFresnel,-420,360)
+        fresnel.set_editor_property('exponent',3.5)
+        fresnel.set_editor_property('base_reflect_fraction',0.)
+        rim=node(unreal.MaterialExpressionConstant3Vector,-420,500)
+        rim.set_editor_property('constant',unreal.LinearColor(.035,.065,.115,1.))
+        edge=node(unreal.MaterialExpressionMultiply,-180,400)
+        link(fresnel,'',edge,'A'); link(rim,'',edge,'B')
+        connect(edge,'',MP.MP_EMISSIVE_COLOR)
         rough=node(unreal.MaterialExpressionConstant,-420,200); rough.set_editor_property('r',.93)
         connect(rough,'',MP.MP_ROUGHNESS)
     EDIT.recompile_material(mat); save(mat)
@@ -102,9 +115,9 @@ def build():
     smoke=material('M_Shade_Smoke',(.009,.014,.018),'smoke',tex)
     plane=LIB.load_asset('/Engine/BasicShapes/Plane.Plane')
     if not plane: raise RuntimeError('Engine plane missing')
-    robe=mesh('SM_Shade_Robe',material('M_Shade_Robe',(.036,.045,.052),'cloth'))
-    face=mesh('SM_Shade_Face',material('M_Shade_Face',(.004,.005,.008),'cloth'))
-    eyes=mesh('SM_Shade_Eyes',material('M_Shade_Eyes',(.32,.74,.83),'eyes'))
+    robe=mesh('SM_Shade_Robe',material('M_Shade_Robe',(.065,.075,.10),'cloth'))
+    face=mesh('SM_Shade_Face',material('M_Shade_Face',(.001,.002,.004),'void'))
+    eyes=mesh('SM_Shade_Eyes',material('M_Shade_Eyes',(.20,.63,.78),'eyes'))
     bounds=robe.get_bounding_box(); size=bounds.max-bounds.min
     if not (155.<size.z<225. and 65.<max(size.x,size.y)<150.): raise RuntimeError(f'Unexpected Shade size (cm): {size}')
     origin=guides[0].get_actor_location()
@@ -119,17 +132,25 @@ def build():
         shade=actors.spawn_actor_from_class(cls,origin,unreal.Rotator(pitch=0,yaw=yaw,roll=0))
         if not shade: raise RuntimeError('Could not spawn Shade')
         shade.set_actor_label('NPC_Shade')
+    # Keep gameplay actor, placement and existing tuning on later reruns.
+    upgrading=not existing or shade.get_editor_property('robe').get_editor_property('static_mesh')!=robe
     try:
         for name,obj in [('robe',robe),('face',face),('eyes',eyes)]:
             comp=shade.get_editor_property(name); comp.set_static_mesh(obj)
+            comp.set_material(0,obj.get_material(0))
             if comp.get_editor_property('static_mesh')!=obj: raise RuntimeError('Mesh assignment failed '+name)
         shade.set_editor_property('smoke_mesh',plane)
         shade.set_editor_property('smoke_material',smoke)
+        if upgrading:
+            shade.set_editor_property('bob_amplitude',4.)
+            shade.set_editor_property('bob_frequency',.28)
+            shade.set_editor_property('eye_intensity',2.2)
+            shade.set_editor_property('smoke_opacity',.48)
         if not level.save_current_level(): raise RuntimeError('Could not save Shard level')
     except Exception:
         if not existing: actors.destroy_actor(shade)
         raise
     (OUT/'unreal.ok').write_text(MAP+'\n',encoding='utf-8')
-    unreal.log('[UE02C.1] SHADE OK: '+MAP)
+    unreal.log('[UE09D.1] SHADE V1 OK: '+MAP)
 
 build()

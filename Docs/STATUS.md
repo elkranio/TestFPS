@@ -2,11 +2,13 @@
 
 ## Handoff
 
-- Last committed green baseline: `e718f3d` (`master`), UE-09C dialogue polish pushed. Both playable scenes complete; no new gameplay mechanics.
-- Current delivered atom: **UE-09D.0 — Safe hint and constellation appearance**. Pending local visual acceptance.
-- Next: limited Shade/environment polish, final packaged smoke test and demo recording.
+- Last committed green baseline: `4295c27` (`master`), UE-09D.0 safe and stars pushed. Both playable scenes complete; no new gameplay mechanics.
+- Current delivered atom: **UE-09D.1 — Shade visual upgrade**. Pending local visual acceptance.
+- Next: final ritual/portal VFX pass, then packaged smoke test and demo recording.
 
 ## UE-09 — Final polish and demo
+
+- UE-09D.1: `Tools/Blender/build_shade.py` and `Tools/Editor/import_shade.py` generate Shade V1 (new asset directory `/Game/Shard/ShadeV1`, existing automation output `Saved/Automation/ShadeV0` retained for the CLI). Long folded robe, overlapping shoulder mantle, tapered asymmetric sleeves, pointed continuous hood shell, recessed unlit shadow face and narrow cyan emissive eyes. Subtle Fresnel cloth rim, existing smoke and native idle/turn logic; one-time upgrade sets bob 4 cm/.28 Hz, eye intensity 2.2, smoke opacity .48. Existing NPC actor, transform, interaction and dialogue retained; old V0 assets not removed. Close editor, `bash Tools/ue.sh shade`, open Shard. No native code changes. Test distant silhouette, face close-up, dialogue targeting, lighting and full interaction; commit new assets and map only after acceptance. Blender/UE not executed by assistant.
 
 - UE-09D.0: safe focus hint uses measured 24 px text at 1080p, dark slate/gold panel, three aligned keycap rows for A/D, W/S, E, and larger unlocked notice; existing controller hint strings, transition gating and input unchanged. `NativeShardNight.*`: clue stars use the ordinary background material at runtime (including old serialized maps) and the same seeded .85–1.65 apparent size distribution, scaled by distance relative to the 750 m background radius. Clue geometry remains around 200 m; angular size matching is referenced to the night actor/safe site, not exact from every remote viewing position. Separate seed for size keeps original star positions, digits 451, proximity response and plinth light unchanged. Night setup script assigns the shared material for future installs; no asset regeneration required for this change, old unused clue material left intact. Build only. Check all safe controls, unclipped hint, unlocked state, scatter vs background, readable fully formed 451 near safe, walk away and return. UE not executed by assistant.
 
