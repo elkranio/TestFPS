@@ -5,6 +5,9 @@
 #include "NativePickup.h"
 #include "NativeChoppableTree.h"
 #include "NativeStove.h"
+#include "NativeSafe.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "NativeShadeDialogue.h"
 #include "NativeShardGameState.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -62,10 +65,16 @@ void ANativeFPSPlayerController::SetupInputComponent()
     };
 
     // Independent digital actions allow opposing directions to cancel normally.
-    Input->BindAction(MakeAction(EKeys::W, EInputActionValueType::Boolean), ETriggerEvent::Triggered, this, &ANativeFPSPlayerController::MoveForward);
-    Input->BindAction(MakeAction(EKeys::S, EInputActionValueType::Boolean), ETriggerEvent::Triggered, this, &ANativeFPSPlayerController::MoveBackward);
-    Input->BindAction(MakeAction(EKeys::D, EInputActionValueType::Boolean), ETriggerEvent::Triggered, this, &ANativeFPSPlayerController::MoveRight);
-    Input->BindAction(MakeAction(EKeys::A, EInputActionValueType::Boolean), ETriggerEvent::Triggered, this, &ANativeFPSPlayerController::MoveLeft);
+    auto BindMoveAndSafe = [&](const FKey& Key, void (ANativeFPSPlayerController::*MoveFn)(), void (ANativeFPSPlayerController::*SafeFn)())
+    {
+        UInputAction* Action = MakeAction(Key,EInputActionValueType::Boolean);
+        Input->BindAction(Action,ETriggerEvent::Triggered,this,MoveFn);
+        Input->BindAction(Action,ETriggerEvent::Started,this,SafeFn);
+    };
+    BindMoveAndSafe(EKeys::W,&ANativeFPSPlayerController::MoveForward,&ANativeFPSPlayerController::SafeUp);
+    BindMoveAndSafe(EKeys::S,&ANativeFPSPlayerController::MoveBackward,&ANativeFPSPlayerController::SafeDown);
+    BindMoveAndSafe(EKeys::D,&ANativeFPSPlayerController::MoveRight,&ANativeFPSPlayerController::SafeRight);
+    BindMoveAndSafe(EKeys::A,&ANativeFPSPlayerController::MoveLeft,&ANativeFPSPlayerController::SafeLeft);
     Input->BindAction(MakeAction(EKeys::Mouse2D, EInputActionValueType::Axis2D), ETriggerEvent::Triggered, this, &ANativeFPSPlayerController::Look);
 
     UInputAction* Sprint = MakeAction(EKeys::LeftShift, EInputActionValueType::Boolean);
@@ -113,6 +122,9 @@ void ANativeFPSPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReaso
     FocusedShade.Reset();
     DialogueShade.Reset();
     DialogueStep = INDEX_NONE;
+    if (IsValid(SafeCamera)) SafeCamera->Destroy();
+    SafeCamera = nullptr;
+    FocusedSafe.Reset();
     RemoveMapping();
     Super::EndPlay(EndPlayReason);
 }
@@ -194,6 +206,7 @@ void ANativeFPSPlayerController::PlayerTick(float DeltaTime)
             }
         }
     }
+    TickSafeFocus(DeltaTime);
     UpdateFocus();
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
     {
@@ -243,13 +256,18 @@ void ANativeFPSPlayerController::UpdateFocus()
 void ANativeFPSPlayerController::ToggleFlashlight()
 {
     // Also available during automatic ladder traversal, not during conversation.
-    if (IsDialogueActive()) return;
+    if (IsDialogueActive() || IsSafeFocusActive()) return;
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
         ControlledCharacter->ToggleFlashlight();
 }
 
 void ANativeFPSPlayerController::UseFocused()
 {
+    if (bSafeFocusActive)
+    {
+        if (!bSafeReturning && SafeTransitionLeft<=0.f && FocusedSafe.IsValid() && !FocusedSafe->IsUnlocked()) LeaveSafeFocus();
+        return;
+    }
     if (bTraversalLocked) return;
     UpdateFocus();
     if (FocusedShade.IsValid()) BeginShadeDialogue(FocusedShade.Get());
@@ -345,6 +363,7 @@ void ANativeFPSPlayerController::TryPickup(ANativePickup* Item)
     {
         if (Item->ItemKind == EShardItem::Matches) State->MarkObjectiveComplete(EShardObjective::Matches);
         if (Item->ItemKind == EShardItem::Firewood) State->MarkObjectiveComplete(EShardObjective::Firewood);
+        if (Item->ItemKind == EShardItem::Crystal) State->MarkObjectiveComplete(EShardObjective::Crystal);
     }
     ShowInteractionNotice(FString::Printf(TEXT("Picked up %s"),*Item->GetItemName()));
     UpdateFocus();
@@ -429,4 +448,87 @@ void ANativeFPSPlayerController::TraceAxeImpact()
     if (bHit)
         if (auto* Tree = Cast<ANativeChoppableTree>(Hit.GetActor())) Tree->ReceiveAxeHit(this);
     UE_LOG(LogTemp, Display, TEXT("[Axe] Impact: %s"), bHit ? *GetNameSafe(Hit.GetActor()) : TEXT("miss"));
+}
+
+
+void ANativeFPSPlayerController::BeginSafeFocus(ANativeSafe* Safe)
+{
+    auto* ControlledPawn = Cast<ANativeFPSCharacter>(GetPawn());
+    if (bTraversalLocked || !IsValid(Safe) || !IsValid(ControlledPawn) || !GetWorld() ||
+        !Safe->CanEnter(ControlledPawn) || !ControlledPawn->GetCharacterMovement()->IsMovingOnGround()) return;
+    const FTransform Target = Safe->GetFocusCameraTransform();
+    FVector Eye; FRotator View;
+    GetPlayerViewPoint(Eye,View);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(SafeCamera),false,ControlledPawn);
+    Params.AddIgnoredActor(Safe);
+    FHitResult Hit;
+    if (GetWorld()->SweepSingleByChannel(Hit,Eye,Target.GetLocation(),FQuat::Identity,ECC_Visibility,
+        FCollisionShape::MakeSphere(8.f),Params))
+    {
+        ShowInteractionNotice(TEXT("Move in front of the safe."));
+        return;
+    }
+    SafeCamera = GetWorld()->SpawnActor<ACameraActor>(Target.GetLocation(),Target.Rotator());
+    if (!IsValid(SafeCamera)) return;
+    SafeCamera->GetCameraComponent()->SetFieldOfView(50.f);
+    SafeCamera->GetCameraComponent()->bConstrainAspectRatio = false;
+    FocusedSafe = Safe;
+    SafeWheelIndex = 0;
+    Safe->SetSelectedWheel(SafeWheelIndex);
+    ControlledPawn->SetSprinting(false);
+    ControlledPawn->StopJumping();
+    ControlledPawn->ConsumeMovementInputVector();
+    ControlledPawn->GetCharacterMovement()->StopMovementImmediately();
+    bSafeFocusActive = true;
+    bSafeReturning = false;
+    SafeTransitionLeft = .50f;
+    SetTraversalLocked(true);
+    SetViewTargetWithBlend(SafeCamera,.45f,VTBlend_Cubic);
+}
+
+void ANativeFPSPlayerController::LeaveSafeFocus()
+{
+    if (!bSafeFocusActive || bSafeReturning) return;
+    if (FocusedSafe.IsValid()) FocusedSafe->SetSelectedWheel(INDEX_NONE);
+    bSafeReturning = true;
+    SafeTransitionLeft = .45f;
+    if (IsValid(GetPawn())) SetViewTargetWithBlend(GetPawn(),.40f,VTBlend_Cubic);
+    else SafeTransitionLeft = 0.f;
+}
+
+void ANativeFPSPlayerController::TickSafeFocus(float DeltaTime)
+{
+    if (!bSafeFocusActive) return;
+    SafeTransitionLeft = FMath::Max(0.f,SafeTransitionLeft-DeltaTime);
+    if (!bSafeReturning && (!FocusedSafe.IsValid() || !IsValid(GetPawn()) || FocusedSafe->IsOpen())) LeaveSafeFocus();
+    if (bSafeReturning && SafeTransitionLeft<=0.f)
+    {
+        if (IsValid(SafeCamera)) SafeCamera->Destroy();
+        SafeCamera = nullptr;
+        FocusedSafe.Reset();
+        bSafeFocusActive = bSafeReturning = false;
+        SetTraversalLocked(false);
+    }
+}
+
+void ANativeFPSPlayerController::SafeInput(int32 SelectDelta, int32 DigitDelta)
+{
+    if (!bSafeFocusActive || bSafeReturning || SafeTransitionLeft>0.f || !FocusedSafe.IsValid() || FocusedSafe->IsUnlocked()) return;
+    if (SelectDelta)
+    {
+        SafeWheelIndex = (SafeWheelIndex+SelectDelta+3)%3;
+        FocusedSafe->SetSelectedWheel(SafeWheelIndex);
+    }
+    if (DigitDelta) FocusedSafe->StepWheel(SafeWheelIndex,DigitDelta);
+}
+
+void ANativeFPSPlayerController::SafeUp() { SafeInput(0,1); }
+void ANativeFPSPlayerController::SafeDown() { SafeInput(0,-1); }
+void ANativeFPSPlayerController::SafeLeft() { SafeInput(-1,0); }
+void ANativeFPSPlayerController::SafeRight() { SafeInput(1,0); }
+
+FString ANativeFPSPlayerController::GetSafeFocusHint() const
+{
+    if (!bSafeFocusActive || bSafeReturning || SafeTransitionLeft>0.f || !FocusedSafe.IsValid()) return FString();
+    return FocusedSafe->IsUnlocked() ? TEXT("Unlocked") : TEXT("[A / D] Select wheel    [W / S] Change digit    [E] Back");
 }

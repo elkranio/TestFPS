@@ -8,6 +8,8 @@ class ANativeInteractable;
 class ANativeShade;
 class ANativePickup;
 class ANativeStove;
+class ANativeSafe;
+class ACameraActor;
 struct FNativeDialogueLine;
 class UInputMappingContext;
 class UInputAction;
@@ -28,6 +30,9 @@ public:
     void SetTraversalLocked(bool bLocked);
     const FNativeDialogueLine* GetDialogueLine() const;
     bool IsDialogueActive() const { return DialogueStep != INDEX_NONE; }
+    void BeginSafeFocus(ANativeSafe* Safe);
+    bool IsSafeFocusActive() const { return bSafeFocusActive; }
+    FString GetSafeFocusHint() const;
 
 protected:
     virtual void PlayerTick(float DeltaTime) override;
@@ -36,6 +41,20 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    UPROPERTY(Transient)
+    TObjectPtr<ACameraActor> SafeCamera;
+    TWeakObjectPtr<ANativeSafe> FocusedSafe;
+    bool bSafeFocusActive = false;
+    bool bSafeReturning = false;
+    float SafeTransitionLeft = 0.f;
+    int32 SafeWheelIndex = 0;
+    void TickSafeFocus(float DeltaTime);
+    void LeaveSafeFocus();
+    void SafeUp();
+    void SafeDown();
+    void SafeLeft();
+    void SafeRight();
+    void SafeInput(int32 SelectDelta, int32 DigitDelta);
     TArray<TWeakObjectPtr<ANativePickup>> Inventory;
     int32 EquippedSlot = INDEX_NONE;
     void SelectSlot(int32 Slot);

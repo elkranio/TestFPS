@@ -20,6 +20,21 @@ void ANativeFPSHUD::DrawHUD()
     if (!Canvas) { return; }
     if (const auto* Controller = Cast<ANativeFPSPlayerController>(GetOwningPlayerController()))
     {
+        if (Controller->IsSafeFocusActive())
+        {
+            const FString Hint = Controller->GetSafeFocusHint();
+            if (!Hint.IsEmpty() && GEngine)
+            {
+                UFont* Font = GEngine->GetMediumFont();
+                float W=0.f,H=0.f;
+                const float Scale = FMath::Min(FMath::Clamp(Canvas->ClipY/1080.f,.55f,1.6f),Canvas->ClipX/800.f);
+                GetTextSize(Hint,W,H,Font,Scale);
+                const float X = (Canvas->ClipX-W)*.5f, Y = Canvas->ClipY-80.f*Scale;
+                DrawRect(FLinearColor(0.f,0.f,0.f,.75f),X-12.f*Scale,Y-6.f*Scale,W+24.f*Scale,H+12.f*Scale);
+                DrawText(Hint,FLinearColor::White,X,Y,Font,Scale);
+            }
+            return;
+        }
         if (const FNativeDialogueLine* Line = Controller->GetDialogueLine())
         {
             DrawDialogue(*Line);
@@ -429,6 +444,15 @@ void ANativeFPSHUD::DrawHotbar()
                 DrawLine(CX-13.f*Scale,CY+DY+5.f*Scale,CX+13.f*Scale,CY+DY-5.f*Scale,Bark,8.f*Scale);
                 DrawRect(End,CX-16.f*Scale,CY+DY+2.f*Scale,6.f*Scale,6.f*Scale);
             }
+        }
+        else if (Item->ItemKind == EShardItem::Crystal)
+        {
+            const FLinearColor Cyan(.30f,.78f,1.f), Pale(.70f,.95f,1.f);
+            DrawLine(CX,CY-19.f*Scale,CX-12.f*Scale,CY,Cyan,3.f*Scale);
+            DrawLine(CX-12.f*Scale,CY,CX,CY+19.f*Scale,Cyan,3.f*Scale);
+            DrawLine(CX,CY+19.f*Scale,CX+12.f*Scale,CY,Cyan,3.f*Scale);
+            DrawLine(CX+12.f*Scale,CY,CX,CY-19.f*Scale,Cyan,3.f*Scale);
+            DrawLine(CX,CY-19.f*Scale,CX,CY+19.f*Scale,Pale,3.f*Scale);
         }
         FString Name=Item->GetItemName();
         float W=0.f,H=0.f;

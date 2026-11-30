@@ -56,7 +56,7 @@ bool ANativeFPSCharacter::UpdateHeldItemView(ANativePickup* Desired, float Delta
     // Only a local visual. World item stays stored, with collision disabled.
     if (!IsLocallyControlled()) { ClearHeldItemView(); return false; }
     if (!IsValid(Desired) || !Desired->IsStored() ||
-        (Desired->ItemKind!=EShardItem::Axe && Desired->ItemKind!=EShardItem::Matches && Desired->ItemKind!=EShardItem::Firewood)) Desired = nullptr;
+        (Desired->ItemKind!=EShardItem::Axe && Desired->ItemKind!=EShardItem::Matches && Desired->ItemKind!=EShardItem::Firewood && Desired->ItemKind!=EShardItem::Crystal)) Desired = nullptr;
     if (!DisplayedItem.IsValid() && (HeldMain->GetStaticMesh() || HeldDetail->GetStaticMesh())) ClearHeldItemView();
     if (DisplayedItem.Get()!=Desired)
     {
@@ -71,6 +71,7 @@ bool ANativeFPSCharacter::UpdateHeldItemView(ANativePickup* Desired, float Delta
 
     const bool bAxe = Item->ItemKind==EShardItem::Axe;
     const bool bWood = Item->ItemKind==EShardItem::Firewood;
+    const bool bCrystal = Item->ItemKind==EShardItem::Crystal;
     const float Speed = static_cast<float>(GetVelocity().Size2D());
     const float TargetBob = GetCharacterMovement()->IsMovingOnGround() ? FMath::Clamp(Speed/350.f,0.f,1.f) : 0.f;
     BobWeight = FMath::FInterpTo(BobWeight,TargetBob,DeltaSeconds,8.f);
@@ -78,11 +79,11 @@ bool ANativeFPSCharacter::UpdateHeldItemView(ANativePickup* Desired, float Delta
     const float Raise = Ease(EquipAlpha);
     // Small, camera-relative meshes avoid a giant world-scale axe filling the view.
     const float FovScale = FMath::Tan(FMath::DegreesToRadians(FirstPersonCamera->FieldOfView*.5f));
-    FVector Position = bAxe ? FVector(38,23*FovScale,-24*FovScale) : (bWood ? FVector(40,23*FovScale,-22*FovScale) : FVector(32,19*FovScale,-12*FovScale));
+    FVector Position = bAxe ? FVector(38,23*FovScale,-24*FovScale) : (bWood ? FVector(40,23*FovScale,-22*FovScale) : (bCrystal ? FVector(38,21*FovScale,-22*FovScale) : FVector(32,19*FovScale,-12*FovScale)));
     Position.Z -= (1.f-Raise)*30.f;
     Position.Y += FMath::Cos(WalkPhase)*BobWeight*1.1f;
     Position.Z += FMath::Sin(WalkPhase)*BobWeight*.75f;
-    FRotator Pose = bAxe ? FRotator(-8,12,-10) : (bWood ? FRotator(12,-18,-10) : FRotator(65,0,-12));
+    FRotator Pose = bAxe ? FRotator(-8,12,-10) : (bWood ? FRotator(12,-18,-10) : (bCrystal ? FRotator(12,0,-12) : FRotator(65,0,-12)));
     Pose.Roll -= (1.f-Raise)*22.f;
     bool bImpact = false;
     if (SwingAge>=0.f && bAxe)
@@ -115,7 +116,7 @@ bool ANativeFPSCharacter::UpdateHeldItemView(ANativePickup* Desired, float Delta
     }
     HeldItemRoot->SetRelativeLocation(Position);
     HeldItemRoot->SetRelativeRotation(Pose);
-    HeldItemRoot->SetRelativeScale3D(FVector(bAxe?.42f:(bWood?.62f:1.45f)));
+    HeldItemRoot->SetRelativeScale3D(FVector(bAxe?.42f:(bWood?.62f:(bCrystal?.8f:1.45f))));
     // FBX may swap X/Y. Aim the offset cutting edge along camera +X,
     // not the broad cheek toward the target.
     float MeshYaw=0.f;
