@@ -3,6 +3,7 @@
 #include "NativeHutInteraction.h"
 #include "NativeShade.h"
 #include "NativePickup.h"
+#include "NativeChoppableTree.h"
 #include "NativeStove.h"
 #include "NativeShadeDialogue.h"
 #include "NativeShardGameState.h"
@@ -335,9 +336,11 @@ void ANativeFPSPlayerController::TryPickup(ANativePickup* Item)
     if (EquippedSlot == Free) EquippedSlot = INDEX_NONE;
     Inventory[Free] = Item;
     Item->Store();
-    if (Item->ItemKind == EShardItem::Matches)
-        if (auto* State = GetWorld()->GetGameState<ANativeShardGameState>())
-            State->MarkObjectiveComplete(EShardObjective::Matches);
+    if (auto* State = GetWorld()->GetGameState<ANativeShardGameState>())
+    {
+        if (Item->ItemKind == EShardItem::Matches) State->MarkObjectiveComplete(EShardObjective::Matches);
+        if (Item->ItemKind == EShardItem::Firewood) State->MarkObjectiveComplete(EShardObjective::Firewood);
+    }
     ShowInteractionNotice(FString::Printf(TEXT("Picked up %s"),*Item->GetItemName()));
     UpdateFocus();
 }
@@ -405,6 +408,7 @@ void ANativeFPSPlayerController::TraceAxeImpact()
     FHitResult Hit;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(AxeImpact),false,GetPawn());
     const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+View.Vector()*180.f,ECC_Visibility,Params);
-    // UE-04 will route this impact into tree gameplay. No damage or fake wood yet.
+    if (bHit)
+        if (auto* Tree = Cast<ANativeChoppableTree>(Hit.GetActor())) Tree->ReceiveAxeHit(this);
     UE_LOG(LogTemp, Display, TEXT("[Axe] Impact: %s"), bHit ? *GetNameSafe(Hit.GetActor()) : TEXT("miss"));
 }

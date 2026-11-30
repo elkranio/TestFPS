@@ -8,6 +8,7 @@
 #include "NativeShardGameState.h"
 #include "NativeShade.h"
 #include "NativePickup.h"
+#include "NativeChoppableTree.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -71,7 +72,7 @@ void ANativeFPSHUD::DrawRadar()
     // Use the actual native door as the hut entrance marker. No editor labels,
     // hard-coded map coordinates, or dependency on the future quest state.
     // Scan at most once per second while either marker is absent.
-    if ((!HutMarker.IsValid() || !ShadeMarker.IsValid()) && World->GetTimeSeconds() >= NextRadarScan)
+    if ((!HutMarker.IsValid() || !ShadeMarker.IsValid() || !TreeMarker.IsValid()) && World->GetTimeSeconds() >= NextRadarScan)
     {
         NextRadarScan = World->GetTimeSeconds() + 1.0;
         if (!HutMarker.IsValid()) for (TActorIterator<ANativeHutDoor> It(World); It; ++It)
@@ -82,6 +83,11 @@ void ANativeFPSHUD::DrawRadar()
         if (!ShadeMarker.IsValid()) for (TActorIterator<ANativeShade> It(World); It; ++It)
         {
             ShadeMarker = *It;
+            break;
+        }
+        if (!TreeMarker.IsValid()) for (TActorIterator<ANativeChoppableTree> It(World); It; ++It)
+        {
+            TreeMarker = *It;
             break;
         }
     }
@@ -172,6 +178,24 @@ void ANativeFPSHUD::DrawRadar()
         DrawLine(SX+D,SY,SX,SY+D,ShadeColor,2.f*Scale);
         DrawLine(SX,SY+D,SX-D,SY,ShadeColor,2.f*Scale);
         DrawLine(SX-D,SY,SX,SY-D,ShadeColor,2.f*Scale);
+    }
+
+    const auto* State = World->GetGameState<ANativeShardGameState>();
+    if (State && State->IsShardSession() && State->GetQuest().GetPhase()==EShardQuestPhase::PrepareRitual &&
+        !State->GetQuest().IsComplete(EShardObjective::Firewood))
+    {
+        if (const auto* Tree = Cast<ANativeChoppableTree>(TreeMarker.Get()))
+        {
+            const FVector2D Raw = Project(Tree->GetResourceLocation()-PlayerPawn->GetActorLocation())*(R/RadarRange);
+            const FVector2D Pos = Raw.SizeSquared()>MarkerLimit*MarkerLimit ? Raw.GetSafeNormal()*MarkerLimit : Raw;
+            const float TX = CX+static_cast<float>(Pos.X), TY = CY+static_cast<float>(Pos.Y);
+            const float D = 6.f*Scale;
+            const FLinearColor Green(.46f,.88f,.45f,1.f);
+            DrawLine(TX,TY-D,TX-D,TY+D*.5f,Green,2.f*Scale);
+            DrawLine(TX,TY-D,TX+D,TY+D*.5f,Green,2.f*Scale);
+            DrawLine(TX-D,TY+D*.5f,TX+D,TY+D*.5f,Green,2.f*Scale);
+            DrawLine(TX,TY+D*.5f,TX,TY+D,Green,2.f*Scale);
+        }
     }
 
     // Player chevron, fixed at center, always facing up.
@@ -374,6 +398,16 @@ void ANativeFPSHUD::DrawHotbar()
             DrawRect(FLinearColor(.72f,.59f,.37f),CX-12.f*Scale,CY-14.f*Scale,24.f*Scale,29.f*Scale);
             DrawRect(FLinearColor(.56f,.15f,.09f),CX-10.f*Scale,CY-10.f*Scale,20.f*Scale,21.f*Scale);
             DrawLine(CX-4.f*Scale,CY+6.f*Scale,CX+4.f*Scale,CY-6.f*Scale,Gold,2.f*Scale);
+        }
+        else if (Item->ItemKind == EShardItem::Firewood)
+        {
+            const FLinearColor Bark(.53f,.30f,.13f), End(.82f,.64f,.37f);
+            for (int32 J=0; J<3; ++J)
+            {
+                const float DY=(J-1)*9.f*Scale;
+                DrawLine(CX-13.f*Scale,CY+DY+5.f*Scale,CX+13.f*Scale,CY+DY-5.f*Scale,Bark,8.f*Scale);
+                DrawRect(End,CX-16.f*Scale,CY+DY+2.f*Scale,6.f*Scale,6.f*Scale);
+            }
         }
         FString Name=Item->GetItemName();
         float W=0.f,H=0.f;

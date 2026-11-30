@@ -20,6 +20,7 @@ protected:
 private:
     TWeakObjectPtr<AActor> HutMarker;
     TWeakObjectPtr<AActor> ShadeMarker;
+    TWeakObjectPtr<AActor> TreeMarker;
     double NextRadarScan = 0.0;
     float RadarRange = 5000.f;
     float RadarDiameter = 220.f;
