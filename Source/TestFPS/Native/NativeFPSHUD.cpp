@@ -4,6 +4,7 @@
 #include "NativeFPSPlayerController.h"
 #include "NativeFPSPlayerSettings.h"
 #include "NativeHutInteraction.h"
+#include "NativeShardGameState.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -35,6 +36,7 @@ void ANativeFPSHUD::DrawHUD()
         }
     }
     DrawRadar();
+    DrawQuest();
 }
 
 void ANativeFPSHUD::BeginPlay()
@@ -125,9 +127,8 @@ void ANativeFPSHUD::DrawRadar()
     const FVector2D North = Project(FVector::ForwardVector).GetSafeNormal() * (R-12.f*Scale);
     CenteredText(TEXT("N"),Rim,CX+static_cast<float>(North.X),CY+static_cast<float>(North.Y));
 
-    // Marker stays at the edge when outside the display range; distance is real.
+    // Marker stays at the edge when outside the display range.
     const FVector Delta = Hut->GetActorLocation() - PlayerPawn->GetActorLocation();
-    const float Distance = static_cast<float>(Delta.Size2D());
     const FVector2D Offset = Project(Delta) * (R/RadarRange);
     const float MarkerLimit = R-15.f*Scale;
     const FVector2D Mark = Offset.SizeSquared() > MarkerLimit*MarkerLimit
@@ -147,6 +148,93 @@ void ANativeFPSHUD::DrawRadar()
     DrawLine(CX,CY-P,CX+P*.7f,CY+P*.7f,FLinearColor::Black,3.5f*Scale);
     DrawLine(CX,CY-P,CX-P*.7f,CY+P*.7f,FLinearColor::White,1.8f*Scale);
     DrawLine(CX,CY-P,CX+P*.7f,CY+P*.7f,FLinearColor::White,1.8f*Scale);
-    DrawRect(Background,CX-R*.68f,CY+R+5.f*Scale,R*1.36f,22.f*Scale);
-    CenteredText(FString::Printf(TEXT("HUT  %d m"),FMath::RoundToInt(Distance/100.f)),HutColor,CX,CY+R+16.f*Scale);
+}
+
+void ANativeFPSHUD::DrawQuest()
+{
+    const UWorld* World = GetWorld();
+    const auto* State = World ? World->GetGameState<ANativeShardGameState>() : nullptr;
+    if (!Canvas || !GEngine || !IsValid(State) || !State->IsShardSession()) return;
+    UFont* SmallFont = GEngine->GetSmallFont();
+    UFont* MediumFont = GEngine->GetMediumFont();
+    if (!SmallFont || !MediumFont) return;
+
+    const FShardQuestProgress& Quest = State->GetQuest();
+    const EShardQuestPhase Phase = Quest.GetPhase();
+    const float Scale = FMath::Clamp(Canvas->ClipY / 1080.f, .55f, 2.f);
+    const float Left = 24.f*Scale;
+    const float Top = 24.f*Scale;
+    const float Padding = 14.f*Scale;
+    const FLinearColor Muted(.64f,.74f,.69f,1.f);
+    const FLinearColor TitleColor(.95f,.97f,.93f,1.f);
+    const FLinearColor DoneColor(.48f,.86f,.59f,1.f);
+    const FLinearColor Background(.025f,.047f,.044f,.85f);
+
+    struct FRow
+    {
+        FString Text;
+        bool bChecked;
+        bool bCheckbox;
+    };
+    TArray<FRow> Rows;
+    if (Phase == EShardQuestPhase::FindHelp)
+    {
+        Rows.Add({TEXT("Find someone who can help"),false,false});
+    }
+    else if (Phase == EShardQuestPhase::Escaped)
+    {
+        Rows.Add({TEXT("Quest completed"),true,false});
+    }
+    else
+    {
+        Rows.Add({TEXT("Find matches"),Quest.IsComplete(EShardObjective::Matches),true});
+        Rows.Add({TEXT("Collect firewood"),Quest.IsComplete(EShardObjective::Firewood),true});
+        Rows.Add({TEXT("Obtain a crystal"),Quest.IsComplete(EShardObjective::Crystal),true});
+        Rows.Add({TEXT("Perform the ritual"),Quest.IsComplete(EShardObjective::Ritual),true});
+        if (Phase == EShardQuestPhase::PortalOpen)
+            Rows.Add({TEXT("Enter the portal"),false,false});
+    }
+
+    const FString Header = TEXT("CURRENT QUEST");
+    const FString Title = TEXT("Escape the Shard");
+    float Width = 0.f, HeaderH = 0.f, TitleH = 0.f, TextW = 0.f, TextH = 0.f;
+    GetTextSize(Header,Width,HeaderH,SmallFont,Scale);
+    GetTextSize(Title,TextW,TitleH,MediumFont,Scale);
+    Width = FMath::Max(Width,TextW);
+    float RowH = 0.f;
+    for (const FRow& Row : Rows)
+    {
+        GetTextSize(Row.Text,TextW,TextH,SmallFont,Scale);
+        Width = FMath::Max(Width,TextW+(Row.bCheckbox?19.f*Scale:0.f));
+        RowH = FMath::Max(RowH,TextH);
+    }
+    RowH += 6.f*Scale;
+    const float Height = Padding*2.f+HeaderH+TitleH+10.f*Scale+Rows.Num()*RowH;
+    DrawRect(Background,Left,Top,Width+Padding*2.f,Height);
+    const float X = Left+Padding;
+    float Y = Top+Padding;
+    DrawText(Header,Muted,X,Y,SmallFont,Scale);
+    Y += HeaderH+3.f*Scale;
+    DrawText(Title,TitleColor,X,Y,MediumFont,Scale);
+    Y += TitleH+7.f*Scale;
+    for (const FRow& Row : Rows)
+    {
+        const FLinearColor Color = Row.bChecked ? DoneColor : TitleColor;
+        if (Row.bCheckbox)
+        {
+            const float B = 10.f*Scale;
+            const float BY = Y+(RowH-6.f*Scale-B)*.5f;
+            DrawLine(X,BY,X+B,BY,Muted,Scale);
+            DrawLine(X+B,BY,X+B,BY+B,Muted,Scale);
+            DrawLine(X+B,BY+B,X,BY+B,Muted,Scale);
+            DrawLine(X,BY+B,X,BY,Muted,Scale);
+            if (Row.bChecked)
+            {
+                DrawLine(X+2.f*Scale,BY+B*.55f,X+B*.45f,BY+B*.8f,DoneColor,1.5f*Scale);
+                DrawLine(X+B*.45f,BY+B*.8f,X+B*.85f,BY+B*.2f,DoneColor,1.5f*Scale);
+            }
+        }
+        DrawText(Row.Text,Color,X+(Row.bCheckbox?19.f*Scale:0.f),Y,SmallFont,Scale);
+        Y += RowH;
+    }
 }

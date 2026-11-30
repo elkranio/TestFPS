@@ -21,4 +21,5 @@ private:
     float RadarRange = 5000.f;
     float RadarDiameter = 220.f;
     void DrawRadar();
+    void DrawQuest();
 };
