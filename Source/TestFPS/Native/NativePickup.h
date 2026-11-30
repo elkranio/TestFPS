@@ -7,6 +7,7 @@
 class APawn;
 class UBoxComponent;
 class UStaticMeshComponent;
+class UStaticMesh;
 
 UENUM(BlueprintType)
 enum class EShardItem : uint8
@@ -31,6 +32,35 @@ public:
     TObjectPtr<UStaticMeshComponent> MainMesh;
     UPROPERTY(VisibleAnywhere, Category="Item")
     TObjectPtr<UStaticMeshComponent> DetailMesh;
+    // Pistol-only data. Authored in Awakening; ordinary pickups ignore these.
+    UPROPERTY(EditInstanceOnly, Category="Pistol")
+    TObjectPtr<UStaticMesh> PistolHandMesh;
+    UPROPERTY(EditInstanceOnly, Category="Pistol")
+    TObjectPtr<UStaticMesh> PistolFlashMesh;
+    UPROPERTY(EditInstanceOnly, Category="Pistol")
+    TObjectPtr<UStaticMesh> PistolImpactMesh;
+    UPROPERTY(EditInstanceOnly, Category="Pistol")
+    TObjectPtr<UMaterialInterface> PistolImpactMaterial;
+    UPROPERTY(EditInstanceOnly, Category="Pistol")
+    FVector PistolMuzzle = FVector(24,0,15);
+    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0.05"))
+    float FireInterval = .15f;
+    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0", ClampMax="15"))
+    float BaseSpreadDeg = .15f;
+    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0", ClampMax="15"))
+    float MaxSpreadDeg = 4.f;
+    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0"))
+    float SpreadAddPerShot = .8f;
+    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0"))
+    float SpreadRecoveryPerSec = 5.f;
+    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0"))
+    float SpreadRecoveryDelay = .2f;
+    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0", ClampMax="5"))
+    float RecoilPitch = .65f;
+    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0", ClampMax="5"))
+    float RecoilYawJitter = .3f;
+    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0"))
+    float Damage = 25.f;
     FString GetItemName() const;
     bool IsStored() const { return bStored; }
     void Store();

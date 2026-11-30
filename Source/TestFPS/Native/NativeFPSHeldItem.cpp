@@ -3,6 +3,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -28,6 +29,7 @@ void ANativeFPSCharacter::SetHeldItemMeshes(ANativePickup* Item)
     };
     CopyMesh(HeldMain,Item ? Item->MainMesh.Get() : nullptr);
     CopyMesh(HeldDetail,Item ? Item->DetailMesh.Get() : nullptr);
+    SetPistolView(Item);
 }
 
 void ANativeFPSCharacter::ClearHeldItemView()
@@ -37,6 +39,10 @@ void ANativeFPSCharacter::ClearHeldItemView()
     WalkPhase = BobWeight = 0.f;
     HeldMain->SetVisibility(false);
     HeldDetail->SetVisibility(false);
+    if (HeldHand) HeldHand->SetVisibility(false);
+    if (HeldFlash) HeldFlash->SetVisibility(false);
+    if (HeldFlashLight) HeldFlashLight->SetVisibility(false);
+    PistolShotAge = 10.f;
     if (DisplayedItem.IsValid() || HeldMain->GetStaticMesh() || HeldDetail->GetStaticMesh()) SetHeldItemMeshes(nullptr);
     DisplayedItem.Reset();
 }
@@ -56,7 +62,7 @@ bool ANativeFPSCharacter::UpdateHeldItemView(ANativePickup* Desired, float Delta
     // Only a local visual. World item stays stored, with collision disabled.
     if (!IsLocallyControlled()) { ClearHeldItemView(); return false; }
     if (!IsValid(Desired) || !Desired->IsStored() ||
-        (Desired->ItemKind!=EShardItem::Axe && Desired->ItemKind!=EShardItem::Matches && Desired->ItemKind!=EShardItem::Firewood && Desired->ItemKind!=EShardItem::Crystal)) Desired = nullptr;
+        (Desired->ItemKind!=EShardItem::Axe && Desired->ItemKind!=EShardItem::Matches && Desired->ItemKind!=EShardItem::Firewood && Desired->ItemKind!=EShardItem::Crystal && Desired->ItemKind!=EShardItem::Pistol)) Desired = nullptr;
     if (!DisplayedItem.IsValid() && (HeldMain->GetStaticMesh() || HeldDetail->GetStaticMesh())) ClearHeldItemView();
     if (DisplayedItem.Get()!=Desired)
     {
@@ -72,6 +78,7 @@ bool ANativeFPSCharacter::UpdateHeldItemView(ANativePickup* Desired, float Delta
     const bool bAxe = Item->ItemKind==EShardItem::Axe;
     const bool bWood = Item->ItemKind==EShardItem::Firewood;
     const bool bCrystal = Item->ItemKind==EShardItem::Crystal;
+    const bool bPistol = Item->ItemKind==EShardItem::Pistol;
     const float Speed = static_cast<float>(GetVelocity().Size2D());
     const float TargetBob = GetCharacterMovement()->IsMovingOnGround() ? FMath::Clamp(Speed/350.f,0.f,1.f) : 0.f;
     BobWeight = FMath::FInterpTo(BobWeight,TargetBob,DeltaSeconds,8.f);
@@ -80,10 +87,18 @@ bool ANativeFPSCharacter::UpdateHeldItemView(ANativePickup* Desired, float Delta
     // Small, camera-relative meshes avoid a giant world-scale axe filling the view.
     const float FovScale = FMath::Tan(FMath::DegreesToRadians(FirstPersonCamera->FieldOfView*.5f));
     FVector Position = bAxe ? FVector(38,23*FovScale,-24*FovScale) : (bWood ? FVector(40,23*FovScale,-22*FovScale) : (bCrystal ? FVector(38,21*FovScale,-22*FovScale) : FVector(32,19*FovScale,-12*FovScale)));
+    if (bPistol) Position = FVector(38,19*FovScale,-25*FovScale);
     Position.Z -= (1.f-Raise)*30.f;
     Position.Y += FMath::Cos(WalkPhase)*BobWeight*1.1f;
     Position.Z += FMath::Sin(WalkPhase)*BobWeight*.75f;
     FRotator Pose = bAxe ? FRotator(-8,12,-10) : (bWood ? FRotator(12,-18,-10) : (bCrystal ? FRotator(12,0,-12) : FRotator(65,0,-12)));
+    if (bPistol)
+    {
+        PistolShotAge = FMath::Min(10.f,PistolShotAge+DeltaSeconds);
+        const float Kick = FMath::Max(0.f,1.f-PistolShotAge/.15f);
+        Position.X -= 4.f*Kick*Kick;
+        Pose = FRotator(2.f+14.f*Kick*Kick,-5.f,-3.f);
+    }
     Pose.Roll -= (1.f-Raise)*22.f;
     bool bImpact = false;
     if (SwingAge>=0.f && bAxe)
@@ -117,6 +132,7 @@ bool ANativeFPSCharacter::UpdateHeldItemView(ANativePickup* Desired, float Delta
     HeldItemRoot->SetRelativeLocation(Position);
     HeldItemRoot->SetRelativeRotation(Pose);
     HeldItemRoot->SetRelativeScale3D(FVector(bAxe?.42f:(bWood?.62f:(bCrystal?.8f:1.45f))));
+    if (bPistol) HeldItemRoot->SetRelativeScale3D(FVector(.95));
     // FBX may swap X/Y. Aim the offset cutting edge along camera +X,
     // not the broad cheek toward the target.
     float MeshYaw=0.f;
@@ -128,9 +144,11 @@ bool ANativeFPSCharacter::UpdateHeldItemView(ANativePickup* Desired, float Delta
         const FVector Blade = E.X>E.Y ? FVector(FMath::Sign(O.X),0,0) : FVector(0,FMath::Sign(O.Y),0);
         MeshYaw = -Blade.Rotation().Yaw;
     }
+    if (bPistol) MeshYaw = Item->MainMesh->GetRelativeRotation().Yaw;
     HeldMain->SetRelativeRotation(FRotator(0,MeshYaw,0));
     HeldDetail->SetRelativeRotation(FRotator(0,MeshYaw,0));
     HeldMain->SetVisibility(EquipAlpha>0.f && HeldMain->GetStaticMesh()!=nullptr);
     HeldDetail->SetVisibility(EquipAlpha>0.f && HeldDetail->GetStaticMesh()!=nullptr);
+    UpdatePistolView(bPistol ? Item : nullptr,DeltaSeconds);
     return bImpact;
 }

@@ -5,6 +5,7 @@
 #include "NativeFPSPlayerController.generated.h"
 
 class ANativeInteractable;
+class ANativeFPSCharacter;
 class ANativeShade;
 class ANativePickup;
 class ANativeStove;
@@ -34,6 +35,7 @@ public:
     void BeginSafeFocus(ANativeSafe* Safe);
     bool IsSafeFocusActive() const { return bSafeFocusActive; }
     FString GetSafeFocusHint() const;
+    float GetPistolSpreadDegrees() const;
     bool IsRitualActive() const { return bRitualActive; }
 
 protected:
@@ -80,6 +82,12 @@ private:
     void Slot6();
     void DropEquipped();
     void UseEquipped();
+    bool bPistolLoadoutInitialized = false;
+    TWeakObjectPtr<ANativePickup> PistolTuningItem;
+    float PistolSpreadPenalty = 0.f;
+    double LastPistolShot = -100.0;
+    void TickPistol(float DeltaSeconds);
+    void FirePistol(ANativePickup* Item, ANativeFPSCharacter* ControlledPawn);
     void TraceAxeImpact();
     ANativePickup* GetEquippedItem() const;
     TWeakObjectPtr<ANativeStove> FocusedFirebox;

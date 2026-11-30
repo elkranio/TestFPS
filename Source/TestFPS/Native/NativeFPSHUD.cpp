@@ -13,6 +13,7 @@
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "Camera/PlayerCameraManager.h"
 
 void ANativeFPSHUD::DrawHUD()
 {
@@ -45,11 +46,31 @@ void ANativeFPSHUD::DrawHUD()
 
     const float X = Canvas->ClipX * 0.5f;
     const float Y = Canvas->ClipY * 0.5f;
+    const auto* AimPC = Cast<ANativeFPSPlayerController>(GetOwningPlayerController());
+    const float Spread = AimPC ? AimPC->GetPistolSpreadDegrees() : -1.f;
+    if (Spread>=0.f && AimPC->PlayerCameraManager)
+    {
+        const float HalfFov = FMath::DegreesToRadians(AimPC->PlayerCameraManager->GetFOVAngle()*.5f);
+        const float Radius = FMath::Max(4.f, X*FMath::Tan(FMath::DegreesToRadians(Spread))/FMath::Max(.01f,FMath::Tan(HalfFov)));
+        DrawRect(FLinearColor::Black,X-2,Y-2,4,4);
+        DrawRect(FLinearColor::White,X-1,Y-1,2,2);
+        for (int32 I=0; I<64; ++I)
+        {
+            const float A=2.f*PI*I/64.f, B=2.f*PI*(I+1)/64.f;
+            const float AX=X+Radius*FMath::Cos(A), AY=Y+Radius*FMath::Sin(A);
+            const float BX=X+Radius*FMath::Cos(B), BY=Y+Radius*FMath::Sin(B);
+            DrawLine(AX,AY,BX,BY,FLinearColor(0,0,0,.65),2.4f);
+            DrawLine(AX,AY,BX,BY,FLinearColor(.88,.95,1,.85),1.1f);
+        }
+    }
+    else
+    {
     // A small central cross, outlined so it remains visible on light surfaces.
     DrawLine(X - 5.0f, Y, X + 5.0f, Y, FLinearColor::Black, 3.0f);
     DrawLine(X, Y - 5.0f, X, Y + 5.0f, FLinearColor::Black, 3.0f);
     DrawLine(X - 5.0f, Y, X + 5.0f, Y, FLinearColor::White, 1.0f);
     DrawLine(X, Y - 5.0f, X, Y + 5.0f, FLinearColor::White, 1.0f);
+    }
     if (const auto* PC = Cast<ANativeFPSPlayerController>(GetOwningPlayerController()))
     {
         const FString Prompt = PC->GetInteractionPrompt();
@@ -400,7 +421,8 @@ void ANativeFPSHUD::DrawHotbar()
     const auto* PC = Cast<ANativeFPSPlayerController>(GetOwningPlayerController());
     const UWorld* World = GetWorld();
     const auto* State = World ? World->GetGameState<ANativeShardGameState>() : nullptr;
-    if (!Canvas || !GEngine || !PC || !State || !State->IsShardSession()) return;
+    if (!Canvas || !GEngine || !PC || !World ||
+        ((!State || !State->IsShardSession()) && !World->GetMapName().EndsWith(TEXT("Lvl_Awakening")))) return;
     UFont* Font = GEngine->GetSmallFont();
     if (!Font) return;
     constexpr int32 Count = ANativeFPSPlayerController::InventoryCapacity;
@@ -454,6 +476,12 @@ void ANativeFPSHUD::DrawHotbar()
             DrawLine(CX,CY+19.f*Scale,CX+12.f*Scale,CY,Cyan,3.f*Scale);
             DrawLine(CX+12.f*Scale,CY,CX,CY-19.f*Scale,Cyan,3.f*Scale);
             DrawLine(CX,CY-19.f*Scale,CX,CY+19.f*Scale,Pale,3.f*Scale);
+        }
+        else if (Item->ItemKind == EShardItem::Pistol)
+        {
+            DrawRect(FLinearColor(.65,.72,.77),CX-18*Scale,CY-13*Scale,36*Scale,10*Scale);
+            DrawLine(CX-10*Scale,CY-5*Scale,CX-15*Scale,CY+15*Scale,FLinearColor(.38,.43,.49),10*Scale);
+            DrawLine(CX-4*Scale,CY-2*Scale,CX+6*Scale,CY+5*Scale,FLinearColor(.55,.60,.65),3*Scale);
         }
         FString Name=Item->GetItemName();
         float W=0.f,H=0.f;

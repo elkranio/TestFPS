@@ -2,9 +2,15 @@
 
 ## Handoff
 
-- Last user-confirmed green: `fbc7d3e` (`master`), UE-05B safe and crystal accepted; UE-05 and UE-04 closed.
-- Current delivered atom: **UE-06 — Ritual and Awakening**. Cast crystal into the open burning stove, blue fire, cinematic exterior camera, chimney energy, opening portal, flash and travel to `/Game/Awakening/Lvl_Awakening`. Pending local build, asset installation and full play acceptance.
-- Next: UE-07 gunplay in Awakening, a separate training level with starting weapon and humanoid enemies. Weapon/enemy design to be agreed after ritual green; not implemented in UE-06.
+- Last user-confirmed green: `78aca6d` (`master`), UE-06 ritual, portal and map travel accepted. First Shard escape loop complete.
+- Current delivered atom: **UE-07A — Pistol V0**. Separate frame/slide/hand/flash meshes, automatic starting pistol in Awakening, semi-auto hitscan, view recoil, expanding accuracy ring, temporary surface impacts. Pending local build, Blender import and play acceptance.
+- Next: UE-07B crouch (hold Ctrl, half accuracy penalty) and stationary humanoid dummy; then enemy HP/hit reactions and AI. Test directly in `/Game/Awakening/Lvl_Awakening`; Shard stays accepted and unmodified.
+
+## UE-07 — Awakening gunplay
+
+- `Tools/Blender/build_pistol.py`, `Tools/Editor/import_pistol.py` produce four fictional visual meshes, five UE materials and one ordinary `Starting_Pistol` pickup in the existing Awakening level. No new gameplay Blueprint or real weapon mechanism. Import checks the frame bounds and resolves FBX cardinal axis. Frame and slide separate; fixed right hand/forearm and muzzle flash are first-person-only. The startup pickup is automatically stored and selected on first local controller tick in Awakening; no duplicate loadout, ordinary E/1–6/G semantics retained. Hotbar now visible in Awakening; Shard HUD remains unchanged. No weapon persistence across maps.
+- `NativeFPSPistol.cpp`, `NativeFPSHeldItem.cpp`, `NativePickup.*`: LMB single shot (no hold repeat), minimum .15 s interval, infinite ammunition/no reload. 100 m camera-origin visibility hitscan, random direction within actual cone; each accepted shot adds .8 degrees up to 4 degrees (base .15); recover 5 deg/s after .2 s, ring projects current half-angle into screen pixels with a 4 px legibility floor. Spread continues recovering while holstered or dropped; drop/re-pick does not reset fire cooldown. Small persistent camera pitch kick .65 degrees + yaw jitter .3 degrees, viewmodel kicks up/back then returns over .15 s, slide returns .085 s, flash and local light .045 s. Temporary dark mesh impact marks (12 s) and brief spark; no decal/shipping debug dependency. Parameters editable on Starting_Pistol in Details. Damage 25 is reserved for targets, not applied yet. No crouch, enemies, audio, aim-down-sights, ammo HUD, reload or skeletal hand animation in A. No first-person depth pass, near-wall clipping possible.
+- Close UE; `git add -N Source/TestFPS/Native/NativeFPSPistol.cpp`; clean `Intermediate/Build` if needed; `bash Tools/ue.sh build && bash Tools/ue.sh pistol`; `bash Tools/ue.sh editor /Game/Awakening/Lvl_Awakening`. Rerun reuses existing named assets and actor, no map regeneration; commit accepted generated assets/map. Check auto-equip, hand/slide alignment, one shot per click, cooldown, muzzle flash, wall impacts, real spread vs ring, recovery, holster/drop/re-pick, Shard regression. Local UE/Blender execution not available to assistant.
 
 ## UE-06 — Ritual and Awakening
 

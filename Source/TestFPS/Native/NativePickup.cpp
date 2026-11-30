@@ -33,7 +33,8 @@ void ANativePickup::BeginPlay()
     // Bounds deliberately include a small targeting margin. Mesh origin is at its base.
     const FVector Extent = ItemKind == EShardItem::Axe ? FVector(18,18,41) :
         (ItemKind == EShardItem::Firewood ? FVector(24,23,15) :
-        (ItemKind == EShardItem::Crystal ? FVector(13,13,15) : FVector(8,8,6)));
+        (ItemKind == EShardItem::Crystal ? FVector(13,13,15) :
+        (ItemKind == EShardItem::Pistol ? FVector(28,14,11) : FVector(8,8,6))));
     PickupVolume->SetBoxExtent(Extent);
     PickupVolume->SetRelativeLocation(FVector(0,0,Extent.Z));
 }

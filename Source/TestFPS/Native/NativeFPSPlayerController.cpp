@@ -214,6 +214,7 @@ void ANativeFPSPlayerController::PlayerTick(float DeltaTime)
     }
     if (bRitualActive) { TickRitual(DeltaTime); return; }
     TickSafeFocus(DeltaTime);
+    TickPistol(DeltaTime);
     UpdateFocus();
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
     {
@@ -421,7 +422,11 @@ void ANativeFPSPlayerController::UseEquipped()
     ANativePickup* Item = GetEquippedItem();
     auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn());
     if (!IsValid(Item) || !IsValid(ControlledCharacter) || !ControlledCharacter->IsHeldItemReady(Item)) return;
-    if (Item->ItemKind == EShardItem::Axe)
+    if (Item->ItemKind == EShardItem::Pistol)
+    {
+        FirePistol(Item,ControlledCharacter);
+    }
+    else if (Item->ItemKind == EShardItem::Axe)
     {
         ControlledCharacter->StartAxeSwing(Item);
     }
