@@ -107,7 +107,10 @@ void ANativeFPSPlayerController::SetupInputComponent()
     Input->BindAction(MakeAction(EKeys::Five, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::Slot5);
     Input->BindAction(MakeAction(EKeys::Six, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::Slot6);
     Input->BindAction(MakeAction(EKeys::G, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::DropEquipped);
-    Input->BindAction(MakeAction(EKeys::LeftMouseButton, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::UseEquipped);
+    UInputAction* FireAction = MakeAction(EKeys::LeftMouseButton,EInputActionValueType::Boolean);
+    Input->BindAction(FireAction,ETriggerEvent::Started,this,&ANativeFPSPlayerController::UseEquipped);
+    Input->BindAction(FireAction,ETriggerEvent::Completed,this,&ANativeFPSPlayerController::StopFire);
+    Input->BindAction(FireAction,ETriggerEvent::Canceled,this,&ANativeFPSPlayerController::StopFire);
     Subsystem->AddMappingContext(MappingContext, 0);
     UE_LOG(LogTemp, Display, TEXT("NativeFPS: runtime input mapping ready"));
 }
@@ -188,7 +191,7 @@ bool ANativeFPSPlayerController::IsAimRequested() const
 {
     const ANativePickup* Item = GetEquippedItem();
     return bAimHeld && !bTraversalLocked && IsValid(GetPawn()) && GetWorld() &&
-        GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening")) && Item && Item->ItemKind==EShardItem::Pistol;
+        GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening")) && Item && Item->IsFirearm();
 }
 
 void ANativeFPSPlayerController::StartAim()
@@ -257,7 +260,7 @@ void ANativeFPSPlayerController::PlayerTick(float DeltaTime)
     }
     if (bRitualActive) { TickRitual(DeltaTime); return; }
     TickSafeFocus(DeltaTime);
-    TickPistol(DeltaTime);
+    InitializeFirearmLoadout();
     UpdateFocus();
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
     {
@@ -268,6 +271,7 @@ void ANativeFPSPlayerController::PlayerTick(float DeltaTime)
         if (bTraversalLocked) ControlledCharacter->ClearHeldItemView();
         else if (ControlledCharacter->UpdateHeldItemView(GetEquippedItem(),DeltaTime)) TraceAxeImpact();
     }
+    TickAutomaticFire();
 }
 
 void ANativeFPSPlayerController::UpdateFocus()
@@ -332,7 +336,7 @@ void ANativeFPSPlayerController::UseFocused()
 void ANativeFPSPlayerController::SetTraversalLocked(bool bLocked)
 {
     bTraversalLocked = bLocked;
-    if (bLocked) bAimHeld = false;
+    if (bLocked) { bAimHeld = false; StopFire(); }
     if (bLocked)
         if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) ControlledCharacter->ClearHeldItemView();
     UpdateFocus();
@@ -431,6 +435,7 @@ void ANativeFPSPlayerController::SelectSlot(int32 Slot)
 {
     if (bTraversalLocked) return;
     if (!GetInventoryItem(Slot)) return;
+    StopFire();
     EquippedSlot = EquippedSlot == Slot ? INDEX_NONE : Slot;
 }
 
@@ -451,6 +456,7 @@ void ANativeFPSPlayerController::DropEquipped()
         ShowInteractionNotice(TEXT("No room to drop item"));
         return;
     }
+    StopFire();
     Inventory[EquippedSlot].Reset();
     EquippedSlot = INDEX_NONE;
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) ControlledCharacter->ClearHeldItemView();
@@ -469,10 +475,13 @@ void ANativeFPSPlayerController::UseEquipped()
     if (bTraversalLocked || !GetWorld()) return;
     ANativePickup* Item = GetEquippedItem();
     auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn());
-    if (!IsValid(Item) || !IsValid(ControlledCharacter) || !ControlledCharacter->IsHeldItemReady(Item)) return;
-    if (Item->ItemKind == EShardItem::Pistol)
+    if (!IsValid(Item) || !IsValid(ControlledCharacter)) return;
+    // An automatic weapon may finish drawing while the trigger is held.
+    if (Item->IsFirearm() && Item->bAutomaticFire) AutomaticFireItem = Item;
+    if (!ControlledCharacter->IsHeldItemReady(Item)) return;
+    if (Item->IsFirearm())
     {
-        FirePistol(Item,ControlledCharacter);
+        FireWeapon(Item,ControlledCharacter);
     }
     else if (Item->ItemKind == EShardItem::Axe)
     {

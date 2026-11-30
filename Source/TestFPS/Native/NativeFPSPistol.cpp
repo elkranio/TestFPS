@@ -22,17 +22,22 @@ float MaxCone(const ANativePickup* Item)
 {
     return FMath::Clamp(Item->MaxSpreadDeg,BaseCone(Item),15.f);
 }
+float RecoveredPenalty(const ANativePickup* Item, double Now)
+{
+    const double Age = FMath::Max(0.0,Now-Item->LastFirearmShot-FMath::Max(0.f,Item->SpreadRecoveryDelay));
+    return FMath::Clamp(Item->FirearmPenalty-static_cast<float>(Age)*FMath::Max(0.f,Item->SpreadRecoveryPerSec),0.f,MaxCone(Item)-BaseCone(Item));
+}
 }
 
-void ANativeFPSCharacter::SetPistolView(ANativePickup* Item)
+void ANativeFPSCharacter::SetFirearmView(ANativePickup* Item)
 {
     // Reset slide translation even when switching to a non-pistol item.
     HeldDetail->SetRelativeLocation(FVector::ZeroVector);
-    PistolShotAge = 10.f;
+    WeaponShotAge = 10.f;
     if (HeldHand) HeldHand->SetVisibility(false);
     if (HeldFlash) HeldFlash->SetVisibility(false);
     if (HeldFlashLight) HeldFlashLight->SetVisibility(false);
-    if (!Item || Item->ItemKind!=EShardItem::Pistol) return;
+    if (!Item || !Item->IsFirearm()) return;
     auto MakePart = [this]()
     {
         auto* Part = NewObject<UStaticMeshComponent>(this);
@@ -72,86 +77,96 @@ void ANativeFPSCharacter::SetPistolView(ANativePickup* Item)
     HeldFlashLight->SetRelativeLocation(Item->PistolMuzzle);
 }
 
-void ANativeFPSCharacter::PlayPistolShot(const ANativePickup* Item)
+void ANativeFPSCharacter::PlayWeaponShot(const ANativePickup* Item)
 {
-    if (!IsHeldItemReady(Item) || Item->ItemKind!=EShardItem::Pistol) return;
-    PistolShotAge=0.f;
-    UpdatePistolView(Item,0.f);
+    if (!IsHeldItemReady(Item) || !Item->IsFirearm()) return;
+    WeaponShotAge=0.f;
+    UpdateFirearmView(Item,0.f);
 }
 
-void ANativeFPSCharacter::UpdatePistolView(const ANativePickup* Item, float)
+void ANativeFPSCharacter::UpdateFirearmView(const ANativePickup* Item, float)
 {
     if (!Item) return;
     const bool bVisible = EquipAlpha>0.f;
     // Slide moves along the canonical camera-forward axis, independently of the import yaw.
-    const float Slide = FMath::Max(0.f,1.f-PistolShotAge/.085f);
-    HeldDetail->SetRelativeLocation(FVector(-3.2f*Slide,0,0));
+    const float Slide = FMath::Max(0.f,1.f-WeaponShotAge/.085f);
+    HeldDetail->SetRelativeLocation(FVector((Item->ItemKind==EShardItem::Rifle?-1.8f:-3.2f)*Slide,0,0));
     if (HeldHand) HeldHand->SetVisibility(bVisible && HeldHand->GetStaticMesh()!=nullptr);
-    const bool bFlash = bVisible && PistolShotAge<.045f;
+    const bool bFlash = bVisible && WeaponShotAge<.045f;
     if (HeldFlash) HeldFlash->SetVisibility(bFlash && HeldFlash->GetStaticMesh()!=nullptr);
     if (HeldFlashLight) HeldFlashLight->SetVisibility(bFlash);
 }
 
-void ANativeFPSPlayerController::TickPistol(float DeltaSeconds)
+void ANativeFPSPlayerController::InitializeFirearmLoadout()
 {
-    if (!GetWorld() || !GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening"))) return;
-    if (!bPistolLoadoutInitialized && IsValid(GetPawn()) && Inventory.Num()==InventoryCapacity)
+    if (bFirearmLoadoutInitialized || !GetWorld() || !GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening")) ||
+        !IsValid(GetPawn()) || Inventory.Num()!=InventoryCapacity) return;
+    bFirearmLoadoutInitialized = true;
+    // Explicit order, independent of the actor iterator: sidearm then rifle.
+    for (EShardItem Kind : {EShardItem::Pistol, EShardItem::Rifle})
     {
-        bPistolLoadoutInitialized = true;
         for (TActorIterator<ANativePickup> It(GetWorld()); It; ++It)
         {
-            if (It->ItemKind!=EShardItem::Pistol || It->IsStored()) continue;
+            if (It->ItemKind!=Kind || It->IsStored()) continue;
             ANativePickup* StartingItem = *It;
-            PistolTuningItem = StartingItem;
             TryPickup(StartingItem);
             const int32 Slot = Inventory.IndexOfByPredicate([StartingItem](const TWeakObjectPtr<ANativePickup>& Entry)
                 { return Entry.Get()==StartingItem; });
-            if (Slot!=INDEX_NONE) EquippedSlot = Slot;
+            if (Slot!=INDEX_NONE && EquippedSlot==INDEX_NONE) EquippedSlot = Slot;
             break;
         }
-        if (EquippedSlot==INDEX_NONE) UE_LOG(LogTemp, Warning, TEXT("[Pistol] Starting pickup missing; run Tools/ue.sh pistol"));
     }
-    const ANativePickup* Item = PistolTuningItem.Get();
-    if (!Item) return;
-    // Integrate only the part of this frame after recovery begins.
-    const double Now = GetWorld()->GetTimeSeconds();
-    const double RecoveryStart = LastPistolShot+FMath::Max(0.f,Item->SpreadRecoveryDelay);
-    const float RecoveryDt = static_cast<float>(FMath::Clamp(Now-RecoveryStart,0.0,static_cast<double>(DeltaSeconds)));
-    PistolSpreadPenalty = FMath::Max(0.f,PistolSpreadPenalty-RecoveryDt*FMath::Max(0.f,Item->SpreadRecoveryPerSec));
 }
 
-float ANativeFPSPlayerController::GetPistolSpreadDegrees() const
+void ANativeFPSPlayerController::StopFire()
+{
+    AutomaticFireItem.Reset();
+}
+
+void ANativeFPSPlayerController::TickAutomaticFire()
+{
+    ANativePickup* Item = AutomaticFireItem.Get();
+    if (!Item) return;
+    auto* ControlledPawn = Cast<ANativeFPSCharacter>(GetPawn());
+    if (!GetWorld() || !GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening")) || bTraversalLocked || Item!=GetEquippedItem() || !Item->IsFirearm() || !Item->bAutomaticFire || !IsValid(ControlledPawn))
+    {
+        StopFire();
+        return;
+    }
+    if (ControlledPawn->IsHeldItemReady(Item)) FireWeapon(Item,ControlledPawn);
+}
+
+float ANativeFPSPlayerController::GetFirearmSpreadDegrees() const
 {
     const ANativePickup* Item = GetEquippedItem();
-    if (bTraversalLocked || !Item || Item->ItemKind!=EShardItem::Pistol) return -1.f;
+    if (bTraversalLocked || !GetWorld() || !Item || !Item->IsFirearm()) return -1.f;
     const auto* ControlledPawn = Cast<ANativeFPSCharacter>(GetPawn());
     const float Factor = ControlledPawn && ControlledPawn->bIsCrouched ? FMath::Clamp(Item->CrouchSpreadMultiplier,0.f,1.f) : 1.f;
     // Stance scales the accumulated penalty; aiming scales the resulting cone.
     // Neither changes the underlying penalty or cooldown. HUD and shot use this same result.
-    const float Cone = BaseCone(Item)+FMath::Clamp(PistolSpreadPenalty,0.f,MaxCone(Item)-BaseCone(Item))*Factor;
+    const float Cone = BaseCone(Item)+RecoveredPenalty(Item,GetWorld()->GetTimeSeconds())*Factor;
     const float AimAlpha = ControlledPawn ? ControlledPawn->GetAimAlpha() : 0.f;
     return Cone*FMath::Lerp(1.f,FMath::Clamp(Item->AimSpreadMultiplier,.1f,1.f),AimAlpha);
 }
 
-void ANativeFPSPlayerController::FirePistol(ANativePickup* Item, ANativeFPSCharacter* ControlledPawn)
+void ANativeFPSPlayerController::FireWeapon(ANativePickup* Item, ANativeFPSCharacter* ControlledPawn)
 {
     if (!IsValid(Item) || !IsValid(ControlledPawn) || !GetWorld() ||
         !GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening"))) return;
     const double Now = GetWorld()->GetTimeSeconds();
-    if (Now-LastPistolShot < FMath::Max(.05f,Item->FireInterval)) return;
-    const float Spread = GetPistolSpreadDegrees();
+    if (Now-Item->LastFirearmShot < FMath::Max(.05f,Item->FireInterval)) return;
+    const float Spread = GetFirearmSpreadDegrees();
     if (Spread<0.f) return;
     FVector Eye; FRotator View;
     GetPlayerViewPoint(Eye,View);
     const FVector Direction = FMath::VRandCone(View.Vector(),FMath::DegreesToRadians(Spread));
     FHitResult Hit;
-    FCollisionQueryParams Params(SCENE_QUERY_STAT(PistolShot),true,ControlledPawn);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(FirearmShot),true,ControlledPawn);
     Params.AddIgnoredActor(Item);
     const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+Direction*10000.f,ECC_Visibility,Params);
-    PistolTuningItem = Item;
-    LastPistolShot = Now;
-    PistolSpreadPenalty = FMath::Clamp(PistolSpreadPenalty+FMath::Max(0.f,Item->SpreadAddPerShot),0.f,MaxCone(Item)-BaseCone(Item));
-    ControlledPawn->PlayPistolShot(Item);
+    Item->FirearmPenalty = FMath::Clamp(RecoveredPenalty(Item,Now)+FMath::Max(0.f,Item->SpreadAddPerShot),0.f,MaxCone(Item)-BaseCone(Item));
+    Item->LastFirearmShot = Now;
+    ControlledPawn->PlayWeaponShot(Item);
     FRotator Aim = GetControlRotation();
     Aim.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+Item->RecoilPitch,-85.0,85.0);
     Aim.Yaw = FRotator::NormalizeAxis(Aim.Yaw+FMath::FRandRange(-Item->RecoilYawJitter,Item->RecoilYawJitter));

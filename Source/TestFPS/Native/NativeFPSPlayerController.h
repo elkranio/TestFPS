@@ -35,7 +35,7 @@ public:
     void BeginSafeFocus(ANativeSafe* Safe);
     bool IsSafeFocusActive() const { return bSafeFocusActive; }
     FString GetSafeFocusHint() const;
-    float GetPistolSpreadDegrees() const;
+    float GetFirearmSpreadDegrees() const;
     bool IsRitualActive() const { return bRitualActive; }
 
 protected:
@@ -82,16 +82,16 @@ private:
     void Slot6();
     void DropEquipped();
     void UseEquipped();
-    bool bPistolLoadoutInitialized = false;
-    TWeakObjectPtr<ANativePickup> PistolTuningItem;
-    float PistolSpreadPenalty = 0.f;
-    double LastPistolShot = -100.0;
+    bool bFirearmLoadoutInitialized = false;
+    TWeakObjectPtr<ANativePickup> AutomaticFireItem;
+    void StopFire();
+    void TickAutomaticFire();
     bool bAimHeld = false;
     bool IsAimRequested() const;
     void StartAim();
     void StopAim();
-    void TickPistol(float DeltaSeconds);
-    void FirePistol(ANativePickup* Item, ANativeFPSCharacter* ControlledPawn);
+    void InitializeFirearmLoadout();
+    void FireWeapon(ANativePickup* Item, ANativeFPSCharacter* ControlledPawn);
     void TraceAxeImpact();
     ANativePickup* GetEquippedItem() const;
     TWeakObjectPtr<ANativeStove> FocusedFirebox;

@@ -34,7 +34,8 @@ void ANativePickup::BeginPlay()
     const FVector Extent = ItemKind == EShardItem::Axe ? FVector(18,18,41) :
         (ItemKind == EShardItem::Firewood ? FVector(24,23,15) :
         (ItemKind == EShardItem::Crystal ? FVector(13,13,15) :
-        (ItemKind == EShardItem::Pistol ? FVector(28,14,11) : FVector(8,8,6))));
+        (ItemKind == EShardItem::Rifle ? FVector(68,18,16) :
+        (ItemKind == EShardItem::Pistol ? FVector(28,14,11) : FVector(8,8,6)))));
     PickupVolume->SetBoxExtent(Extent);
     PickupVolume->SetRelativeLocation(FVector(0,0,Extent.Z));
 }
@@ -48,6 +49,7 @@ FString ANativePickup::GetItemName() const
     case EShardItem::Firewood: return TEXT("Firewood");
     case EShardItem::Crystal: return TEXT("Crystal");
     case EShardItem::Pistol: return TEXT("Pistol");
+    case EShardItem::Rifle: return TEXT("Rifle");
     default: return TEXT("Item");
     }
 }

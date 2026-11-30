@@ -33,7 +33,7 @@ public:
     bool IsHeldItemReady(const ANativePickup* Item) const;
     void StartAxeSwing(const ANativePickup* Item);
     void ClearHeldItemView();
-    void PlayPistolShot(const ANativePickup* Item);
+    void PlayWeaponShot(const ANativePickup* Item);
 
 protected:
     virtual void BeginPlay() override;
@@ -56,9 +56,9 @@ private:
     TObjectPtr<UStaticMeshComponent> HeldFlash;
     UPROPERTY(Transient)
     TObjectPtr<UPointLightComponent> HeldFlashLight;
-    float PistolShotAge = 10.f;
-    void SetPistolView(ANativePickup* Item);
-    void UpdatePistolView(const ANativePickup* Item, float DeltaSeconds);
+    float WeaponShotAge = 10.f;
+    void SetFirearmView(ANativePickup* Item);
+    void UpdateFirearmView(const ANativePickup* Item, float DeltaSeconds);
     TWeakObjectPtr<ANativePickup> DisplayedItem;
     float EquipAlpha = 0.f;
     float SwingAge = -1.f;

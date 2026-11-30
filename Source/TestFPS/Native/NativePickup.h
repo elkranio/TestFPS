@@ -16,7 +16,8 @@ enum class EShardItem : uint8
     Matches,
     Firewood,
     Crystal,
-    Pistol
+    Pistol,
+    Rifle
 };
 
 // A single world actor survives pickup/drop. No duplicate inventory copy or physics churn.
@@ -32,38 +33,44 @@ public:
     TObjectPtr<UStaticMeshComponent> MainMesh;
     UPROPERTY(VisibleAnywhere, Category="Item")
     TObjectPtr<UStaticMeshComponent> DetailMesh;
-    // Pistol-only data. Authored in Awakening; ordinary pickups ignore these.
-    UPROPERTY(EditInstanceOnly, Category="Pistol")
+    bool IsFirearm() const { return ItemKind==EShardItem::Pistol || ItemKind==EShardItem::Rifle; }
+    // Runtime state belongs to the actual inventory actor, including while holstered.
+    float FirearmPenalty = 0.f;
+    double LastFirearmShot = -100.0;
+    UPROPERTY(EditInstanceOnly, Category="Firearm")
+    bool bAutomaticFire = false;
+    // Legacy serialized mesh property names retained to preserve accepted pistol assets.
+    UPROPERTY(EditInstanceOnly, Category="Firearm")
     TObjectPtr<UStaticMesh> PistolHandMesh;
-    UPROPERTY(EditInstanceOnly, Category="Pistol")
+    UPROPERTY(EditInstanceOnly, Category="Firearm")
     TObjectPtr<UStaticMesh> PistolFlashMesh;
-    UPROPERTY(EditInstanceOnly, Category="Pistol")
+    UPROPERTY(EditInstanceOnly, Category="Firearm")
     TObjectPtr<UStaticMesh> PistolImpactMesh;
-    UPROPERTY(EditInstanceOnly, Category="Pistol")
+    UPROPERTY(EditInstanceOnly, Category="Firearm")
     TObjectPtr<UMaterialInterface> PistolImpactMaterial;
-    UPROPERTY(EditInstanceOnly, Category="Pistol")
+    UPROPERTY(EditInstanceOnly, Category="Firearm")
     FVector PistolMuzzle = FVector(24,0,15);
-    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0.05"))
+    UPROPERTY(EditInstanceOnly, Category="Firearm", meta=(ClampMin="0.05"))
     float FireInterval = .15f;
-    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0", ClampMax="15"))
+    UPROPERTY(EditInstanceOnly, Category="Firearm", meta=(ClampMin="0", ClampMax="15"))
     float BaseSpreadDeg = .15f;
-    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0", ClampMax="15"))
+    UPROPERTY(EditInstanceOnly, Category="Firearm", meta=(ClampMin="0", ClampMax="15"))
     float MaxSpreadDeg = 4.f;
-    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0"))
+    UPROPERTY(EditInstanceOnly, Category="Firearm", meta=(ClampMin="0"))
     float SpreadAddPerShot = .8f;
-    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0", ClampMax="1"))
+    UPROPERTY(EditInstanceOnly, Category="Firearm", meta=(ClampMin="0", ClampMax="1"))
     float CrouchSpreadMultiplier = .5f;
-    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0.1", ClampMax="1"))
+    UPROPERTY(EditInstanceOnly, Category="Firearm", meta=(ClampMin="0.1", ClampMax="1"))
     float AimSpreadMultiplier = .5f;
-    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0"))
+    UPROPERTY(EditInstanceOnly, Category="Firearm", meta=(ClampMin="0"))
     float SpreadRecoveryPerSec = 5.f;
-    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0"))
+    UPROPERTY(EditInstanceOnly, Category="Firearm", meta=(ClampMin="0"))
     float SpreadRecoveryDelay = .2f;
-    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0", ClampMax="5"))
+    UPROPERTY(EditInstanceOnly, Category="Firearm", meta=(ClampMin="0", ClampMax="5"))
     float RecoilPitch = .65f;
-    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0", ClampMax="5"))
+    UPROPERTY(EditInstanceOnly, Category="Firearm", meta=(ClampMin="0", ClampMax="5"))
     float RecoilYawJitter = .3f;
-    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0"))
+    UPROPERTY(EditInstanceOnly, Category="Firearm", meta=(ClampMin="0"))
     float Damage = 25.f;
     FString GetItemName() const;
     bool IsStored() const { return bStored; }

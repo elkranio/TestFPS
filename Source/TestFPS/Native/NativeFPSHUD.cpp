@@ -47,7 +47,7 @@ void ANativeFPSHUD::DrawHUD()
     const float X = Canvas->ClipX * 0.5f;
     const float Y = Canvas->ClipY * 0.5f;
     const auto* AimPC = Cast<ANativeFPSPlayerController>(GetOwningPlayerController());
-    const float Spread = AimPC ? AimPC->GetPistolSpreadDegrees() : -1.f;
+    const float Spread = AimPC ? AimPC->GetFirearmSpreadDegrees() : -1.f;
     if (Spread>=0.f && AimPC->PlayerCameraManager)
     {
         const float HalfFov = FMath::DegreesToRadians(AimPC->PlayerCameraManager->GetFOVAngle()*.5f);
@@ -482,6 +482,14 @@ void ANativeFPSHUD::DrawHotbar()
             DrawRect(FLinearColor(.65,.72,.77),CX-18*Scale,CY-13*Scale,36*Scale,10*Scale);
             DrawLine(CX-10*Scale,CY-5*Scale,CX-15*Scale,CY+15*Scale,FLinearColor(.38,.43,.49),10*Scale);
             DrawLine(CX-4*Scale,CY-2*Scale,CX+6*Scale,CY+5*Scale,FLinearColor(.55,.60,.65),3*Scale);
+        }
+        else if (Item->ItemKind == EShardItem::Rifle)
+        {
+            const FLinearColor Steel(.65f,.72f,.77f), Dark(.38f,.43f,.49f);
+            DrawRect(Steel,CX-12*Scale,CY-9*Scale,25*Scale,8*Scale);
+            DrawLine(CX+10*Scale,CY-6*Scale,CX+23*Scale,CY-6*Scale,Steel,3*Scale);
+            DrawLine(CX-12*Scale,CY-6*Scale,CX-22*Scale,CY-10*Scale,Dark,6*Scale);
+            DrawLine(CX+2*Scale,CY-1*Scale,CX+5*Scale,CY+12*Scale,Dark,7*Scale);
         }
         FString Name=Item->GetItemName();
         float W=0.f,H=0.f;
