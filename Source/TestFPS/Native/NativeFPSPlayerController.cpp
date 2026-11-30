@@ -83,6 +83,11 @@ void ANativeFPSPlayerController::SetupInputComponent()
     Input->BindAction(Sprint, ETriggerEvent::Completed, this, &ANativeFPSPlayerController::StopSprint);
     Input->BindAction(Sprint, ETriggerEvent::Canceled, this, &ANativeFPSPlayerController::StopSprint);
 
+    UInputAction* CrouchAction = MakeAction(EKeys::LeftControl,EInputActionValueType::Boolean);
+    Input->BindAction(CrouchAction,ETriggerEvent::Started,this,&ANativeFPSPlayerController::StartCrouch);
+    Input->BindAction(CrouchAction,ETriggerEvent::Completed,this,&ANativeFPSPlayerController::StopCrouch);
+    Input->BindAction(CrouchAction,ETriggerEvent::Canceled,this,&ANativeFPSPlayerController::StopCrouch);
+
     UInputAction* Jump = MakeAction(EKeys::SpaceBar, EInputActionValueType::Boolean);
     Input->BindAction(Jump, ETriggerEvent::Started, this, &ANativeFPSPlayerController::StartJump);
     Input->BindAction(Jump, ETriggerEvent::Completed, this, &ANativeFPSPlayerController::StopJump);
@@ -161,6 +166,17 @@ void ANativeFPSPlayerController::Look(const FInputActionValue& Value)
     SetControlRotation(Rotation);
 }
 
+void ANativeFPSPlayerController::StartCrouch()
+{
+    if (bTraversalLocked) return;
+    if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) ControlledCharacter->SetCombatCrouch(true);
+}
+
+void ANativeFPSPlayerController::StopCrouch()
+{
+    if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) ControlledCharacter->SetCombatCrouch(false);
+}
+
 void ANativeFPSPlayerController::StartSprint()
 {
     if (bTraversalLocked) return;
@@ -218,6 +234,7 @@ void ANativeFPSPlayerController::PlayerTick(float DeltaTime)
     UpdateFocus();
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
     {
+        ControlledCharacter->UpdateCrouchCamera(DeltaTime);
         if (bTraversalLocked) ControlledCharacter->ClearHeldItemView();
         else if (ControlledCharacter->UpdateHeldItemView(GetEquippedItem(),DeltaTime)) TraceAxeImpact();
     }

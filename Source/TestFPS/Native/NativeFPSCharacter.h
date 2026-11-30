@@ -20,6 +20,8 @@ public:
     ANativeFPSCharacter();
     void SetSprinting(bool bSprinting);
     void ToggleFlashlight();
+    void SetCombatCrouch(bool bRequested);
+    void UpdateCrouchCamera(float DeltaSeconds);
     // Visual-only copy of the stored item; returns true once at axe impact.
     bool UpdateHeldItemView(ANativePickup* Desired, float DeltaSeconds);
     bool IsHeldItemReady(const ANativePickup* Item) const;
@@ -29,6 +31,8 @@ public:
 
 protected:
     virtual void BeginPlay() override;
+    virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
+    virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 
 private:
     UPROPERTY(VisibleAnywhere, Category="Camera")
@@ -64,6 +68,15 @@ private:
 
     UPROPERTY(Config, EditDefaultsOnly, Category="Movement")
     float SprintSpeed = 450.0f;
+
+    UPROPERTY(Config, EditDefaultsOnly, Category="Movement|Crouch")
+    float CrouchSpeed = 120.f;
+    UPROPERTY(Config, EditDefaultsOnly, Category="Movement|Crouch")
+    float CrouchHalfHeight = 58.f;
+    UPROPERTY(Config, EditDefaultsOnly, Category="Movement|Crouch")
+    float CrouchEyeHeight = 36.f;
+    UPROPERTY(Config, EditDefaultsOnly, Category="Movement|Crouch")
+    float CrouchCameraResponse = 13.f;
 
     UPROPERTY(Config, EditDefaultsOnly, Category="Movement")
     float JumpSpeed = 420.0f;

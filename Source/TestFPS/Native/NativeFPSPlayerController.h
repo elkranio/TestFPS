@@ -125,6 +125,8 @@ private:
     void MoveLeft();
     void Move(float Forward, float Right);
     void Look(const FInputActionValue& Value);
+    void StartCrouch();
+    void StopCrouch();
     void StartSprint();
     void StopSprint();
     void StartJump();

@@ -1,6 +1,7 @@
 #include "NativeFPSCharacter.h"
 #include "NativeFPSPlayerController.h"
 #include "NativePickup.h"
+#include "NativeTrainingDummy.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -123,7 +124,10 @@ float ANativeFPSPlayerController::GetPistolSpreadDegrees() const
 {
     const ANativePickup* Item = GetEquippedItem();
     if (bTraversalLocked || !Item || Item->ItemKind!=EShardItem::Pistol) return -1.f;
-    return FMath::Clamp(BaseCone(Item)+PistolSpreadPenalty,BaseCone(Item),MaxCone(Item));
+    const auto* ControlledPawn = Cast<ANativeFPSCharacter>(GetPawn());
+    const float Factor = ControlledPawn && ControlledPawn->bIsCrouched ? FMath::Clamp(Item->CrouchSpreadMultiplier,0.f,1.f) : 1.f;
+    // Retain the standing penalty accumulator across stance changes; no instant reset exploit.
+    return BaseCone(Item)+FMath::Clamp(PistolSpreadPenalty,0.f,MaxCone(Item)-BaseCone(Item))*Factor;
 }
 
 void ANativeFPSPlayerController::FirePistol(ANativePickup* Item, ANativeFPSCharacter* ControlledPawn)
@@ -149,6 +153,12 @@ void ANativeFPSPlayerController::FirePistol(ANativePickup* Item, ANativeFPSChara
     Aim.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch)+Item->RecoilPitch,-85.0,85.0);
     Aim.Yaw = FRotator::NormalizeAxis(Aim.Yaw+FMath::FRandRange(-Item->RecoilYawJitter,Item->RecoilYawJitter));
     SetControlRotation(Aim);
+    if (bHit)
+        if (auto* Dummy = Cast<ANativeTrainingDummy>(Hit.GetActor()))
+        {
+            Dummy->ReceiveTrainingHit(Hit);
+            return; // moving target gets a local reaction, not a floating wall mark
+        }
     if (!bHit || !Item->PistolImpactMesh) return;
     // Tiny nonblocking surface mark; lifespan bounds actor count even during continuous testing.
     auto SpawnImpact = [this,Item,&Hit](float Offset, const FVector& Scale, float Life, UMaterialInterface* Material)

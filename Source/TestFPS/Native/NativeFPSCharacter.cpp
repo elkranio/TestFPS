@@ -1,6 +1,7 @@
 #include "NativeFPSCharacter.h"
 #include "NativeFPSPlayerSettings.h"
 #include "Camera/CameraComponent.h"
+#include "Engine/World.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -73,6 +74,13 @@ void ANativeFPSCharacter::BeginPlay()
         Flashlight->SetInnerConeAngle(FMath::Clamp(Settings->FlashlightInnerAngle, 0.f, OuterAngle));
         UE_LOG(LogTemp, Display, TEXT("NativeFPS: movement and camera settings from level actor"));
     }
+    if (GetWorld() && GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening")))
+    {
+        auto* MoveComp = GetCharacterMovement();
+        MoveComp->GetNavAgentPropertiesRef().bCanCrouch = true;
+        MoveComp->SetCrouchedHalfHeight(FMath::Clamp(CrouchHalfHeight,35.f,95.f));
+        MoveComp->MaxWalkSpeedCrouched = FMath::Max(1.f,CrouchSpeed);
+    }
     SetSprinting(false);
     UE_LOG(LogTemp, Display, TEXT("NativeFPS: pawn ready (walk=%.0f sprint=%.0f cm/s)"), WalkSpeed, SprintSpeed);
     GetCharacterMovement()->JumpZVelocity = FMath::Max(0.0f, JumpSpeed);
@@ -87,11 +95,47 @@ void ANativeFPSCharacter::ToggleFlashlight()
 
 void ANativeFPSCharacter::SetSprinting(bool bSprinting)
 {
-    const float Speed = bSprinting ? SprintSpeed : WalkSpeed;
+    const float Speed = bSprinting && !bIsCrouched && !GetCharacterMovement()->bWantsToCrouch ? SprintSpeed : WalkSpeed;
     const float NewSpeed = FMath::Max(0.0f, Speed);
     if (!FMath::IsNearlyEqual(GetCharacterMovement()->MaxWalkSpeed, NewSpeed))
     {
         GetCharacterMovement()->MaxWalkSpeed = NewSpeed;
         UE_LOG(LogTemp, Display, TEXT("NativeFPS: MaxWalkSpeed=%.0f cm/s"), NewSpeed);
     }
+}
+
+void ANativeFPSCharacter::SetCombatCrouch(bool bRequested)
+{
+    if (!GetWorld() || !GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening"))) return;
+    if (bRequested)
+    {
+        StopJumping();
+        Crouch();
+        SetSprinting(false);
+    }
+    else UnCrouch(); // CharacterMovement retries if standing would overlap a ceiling.
+}
+
+void ANativeFPSCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+    Super::OnStartCrouch(HalfHeightAdjust,ScaledHalfHeightAdjust);
+    // The capsule base stays fixed on ground. Counter its instant center shift.
+    if (GetCharacterMovement()->IsMovingOnGround())
+        FirstPersonCamera->SetRelativeLocation(FirstPersonCamera->GetRelativeLocation()+FVector(0,0,HalfHeightAdjust));
+}
+
+void ANativeFPSCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
+{
+    Super::OnEndCrouch(HalfHeightAdjust,ScaledHalfHeightAdjust);
+    if (GetCharacterMovement()->IsMovingOnGround())
+        FirstPersonCamera->SetRelativeLocation(FirstPersonCamera->GetRelativeLocation()-FVector(0,0,HalfHeightAdjust));
+}
+
+void ANativeFPSCharacter::UpdateCrouchCamera(float DeltaSeconds)
+{
+    if (!GetWorld() || !GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening"))) return;
+    FVector Offset = FirstPersonCamera->GetRelativeLocation();
+    const float Goal = bIsCrouched ? FMath::Clamp(CrouchEyeHeight,-20.f,50.f) : FMath::Clamp(EyeHeight,-80.f,90.f);
+    Offset.Z = FMath::FInterpTo(static_cast<float>(Offset.Z),Goal,DeltaSeconds,FMath::Max(1.f,CrouchCameraResponse));
+    FirstPersonCamera->SetRelativeLocation(Offset);
 }

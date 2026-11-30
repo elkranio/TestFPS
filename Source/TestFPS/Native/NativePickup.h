@@ -51,6 +51,8 @@ public:
     float MaxSpreadDeg = 4.f;
     UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0"))
     float SpreadAddPerShot = .8f;
+    UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0", ClampMax="1"))
+    float CrouchSpreadMultiplier = .5f;
     UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0"))
     float SpreadRecoveryPerSec = 5.f;
     UPROPERTY(EditInstanceOnly, Category="Pistol", meta=(ClampMin="0"))
