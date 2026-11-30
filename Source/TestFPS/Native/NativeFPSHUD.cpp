@@ -5,6 +5,7 @@
 #include "NativeFPSPlayerSettings.h"
 #include "NativeHutInteraction.h"
 #include "NativeShardGameState.h"
+#include "NativeShade.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -58,13 +59,18 @@ void ANativeFPSHUD::DrawRadar()
 
     // Use the actual native door as the hut entrance marker. No editor labels,
     // hard-coded map coordinates, or dependency on the future quest state.
-    // Scan only while the marker is absent (e.g. in the Sandbox).
-    if (!HutMarker.IsValid() && World->GetTimeSeconds() >= NextRadarScan)
+    // Scan at most once per second while either marker is absent.
+    if ((!HutMarker.IsValid() || !ShadeMarker.IsValid()) && World->GetTimeSeconds() >= NextRadarScan)
     {
         NextRadarScan = World->GetTimeSeconds() + 1.0;
-        for (TActorIterator<ANativeHutDoor> It(World); It; ++It)
+        if (!HutMarker.IsValid()) for (TActorIterator<ANativeHutDoor> It(World); It; ++It)
         {
             HutMarker = *It;
+            break;
+        }
+        if (!ShadeMarker.IsValid()) for (TActorIterator<ANativeShade> It(World); It; ++It)
+        {
+            ShadeMarker = *It;
             break;
         }
     }
@@ -141,6 +147,21 @@ void ANativeFPSHUD::DrawRadar()
     DrawLine(MX-S*.72f,MY,MX-S*.72f,MY+S,HutColor,2.f*Scale);
     DrawLine(MX+S*.72f,MY,MX+S*.72f,MY+S,HutColor,2.f*Scale);
     DrawLine(MX-S*.72f,MY+S,MX+S*.72f,MY+S,HutColor,2.f*Scale);
+
+    // Shade marker is a cyan diamond, at the actual NPC location. No labels/distances.
+    if (const AActor* Shade = ShadeMarker.Get())
+    {
+        const FVector2D Raw = Project(Shade->GetActorLocation()-PlayerPawn->GetActorLocation())*(R/RadarRange);
+        const FVector2D Pos = Raw.SizeSquared()>MarkerLimit*MarkerLimit ? Raw.GetSafeNormal()*MarkerLimit : Raw;
+        const float SX = CX+static_cast<float>(Pos.X);
+        const float SY = CY+static_cast<float>(Pos.Y);
+        const float D = 5.f*Scale;
+        const FLinearColor ShadeColor(.42f,.82f,1.f,1.f);
+        DrawLine(SX,SY-D,SX+D,SY,ShadeColor,2.f*Scale);
+        DrawLine(SX+D,SY,SX,SY+D,ShadeColor,2.f*Scale);
+        DrawLine(SX,SY+D,SX-D,SY,ShadeColor,2.f*Scale);
+        DrawLine(SX-D,SY,SX,SY-D,ShadeColor,2.f*Scale);
+    }
 
     // Player chevron, fixed at center, always facing up.
     const float P = 7.f*Scale;
