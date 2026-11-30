@@ -13,6 +13,7 @@ namespace
 constexpr double StarDistance = 75000.0;
 constexpr double CodeDistance = 20000.0;
 constexpr double CodeSpacing = 390.0;
+constexpr double CodeStarScale = 1.05;
 // Each lit cell is one star. Left-to-right when viewed from the safe.
 const TCHAR* const Digits[3][7] = {
     {TEXT("10010"),TEXT("10010"),TEXT("10010"),TEXT("11111"),TEXT("00010"),TEXT("00010"),TEXT("00010")},
@@ -85,7 +86,7 @@ void ANativeShardNight::BeginPlay()
         const FVector Dir(Rad*FMath::Cos(Az),Rad*FMath::Sin(Az),Z);
         if (FVector::DotProduct(Dir,Direction)>.89 ||
             FVector::DotProduct(Dir,Moon->GetRelativeLocation().GetSafeNormal())>.998) continue;
-        const double Size = Random.FRandRange(.42f,1.05f);
+        const double Size = Random.FRandRange(.85f,1.65f);
         Stars->AddInstance(FTransform(FRotator::ZeroRotator,Dir*StarDistance,FVector(Size)));
     }
     for (int32 D=0; D<3; ++D)
@@ -95,7 +96,7 @@ void ANativeShardNight::BeginPlay()
                 if (Digits[D][Row][Col]!='1') continue;
                 Arranged.Add(Center+Right*((D*7+Col-9)*CodeSpacing)+Up*((3-Row)*CodeSpacing));
                 Scattered.Add(Center+Right*Random.FRandRange(-6500.f,6500.f)+Up*Random.FRandRange(-4700.f,4700.f));
-                CodeStars->AddInstance(FTransform(FRotator::ZeroRotator,Scattered.Last(),FVector(.76)));
+                CodeStars->AddInstance(FTransform(FRotator::ZeroRotator,Scattered.Last(),FVector(CodeStarScale)));
             }
     ApplyHint(0.f);
 }
@@ -106,7 +107,7 @@ void ANativeShardNight::ApplyHint(float Alpha)
     for (int32 I=0; I<Arranged.Num(); ++I)
     {
         const FVector Position = FMath::Lerp(Scattered[I],Arranged[I],Smooth);
-        CodeStars->UpdateInstanceTransform(I,FTransform(FRotator::ZeroRotator,Position,FVector(.76)),false,I==Arranged.Num()-1,true);
+        CodeStars->UpdateInstanceTransform(I,FTransform(FRotator::ZeroRotator,Position,FVector(CodeStarScale)),false,I==Arranged.Num()-1,true);
     }
     HintLight->SetIntensity(HintLightLumens*Smooth);
 }

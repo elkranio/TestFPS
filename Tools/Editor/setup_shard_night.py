@@ -11,14 +11,18 @@ EDIT = unreal.MaterialEditingLibrary
 TOOLS = unreal.AssetToolsHelpers.get_asset_tools()
 
 
-def material(name, color, emissive=True, sky=False):
+def material(name, color, emissive=True, sky=False, star_strength=None):
     path = DEST+'/'+name
     if LIB.does_asset_exist(path):
         result = LIB.load_asset(path)
         if not isinstance(result, unreal.Material): raise RuntimeError('Unexpected asset '+path)
-        return result
-    result = TOOLS.create_asset(name, DEST, unreal.Material, unreal.MaterialFactoryNew())
-    if not result: raise RuntimeError('Could not create '+name)
+        if star_strength is None:
+            return result
+        # Rebuild only the two generated star materials, including on an existing map.
+        EDIT.delete_all_material_expressions(result)
+    else:
+        result = TOOLS.create_asset(name, DEST, unreal.Material, unreal.MaterialFactoryNew())
+        if not result: raise RuntimeError('Could not create '+name)
     if emissive:
         result.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
     if sky:
@@ -27,7 +31,21 @@ def material(name, color, emissive=True, sky=False):
     node = EDIT.create_material_expression(result, unreal.MaterialExpressionConstant3Vector, -300, 0)
     node.set_editor_property('constant', unreal.LinearColor(*color, 1.))
     prop = unreal.MaterialProperty.MP_EMISSIVE_COLOR if emissive else unreal.MaterialProperty.MP_BASE_COLOR
-    if not EDIT.connect_material_property(node, '', prop): raise RuntimeError('Material link failed '+name)
+    output = node
+    if star_strength is not None:
+        # Explicit ISM shader permutation; no reliance on automatic usage detection
+        # when the first instances are created at BeginPlay in a game world.
+        usage = unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES
+        if hasattr(EDIT, 'set_base_material_usage'):
+            EDIT.set_base_material_usage(result, usage, True)
+        else:
+            EDIT.set_material_usage(result, usage)
+        strength = EDIT.create_material_expression(result, unreal.MaterialExpressionConstant, -300, 160)
+        strength.set_editor_property('r', star_strength)
+        output = EDIT.create_material_expression(result, unreal.MaterialExpressionMultiply, -80, 0)
+        if not EDIT.connect_material_expressions(node, '', output, 'A') or not EDIT.connect_material_expressions(strength, '', output, 'B'):
+            raise RuntimeError('Star emissive multiply link failed '+name)
+    if not EDIT.connect_material_property(output, '', prop): raise RuntimeError('Material link failed '+name)
     if not emissive:
         rough = EDIT.create_material_expression(result, unreal.MaterialExpressionConstant, -300, 160)
         rough.set_editor_property('r', .94)
@@ -65,8 +83,8 @@ def build():
     if not sphere or not cube: raise RuntimeError('Engine basic shapes missing')
     if not LIB.does_directory_exist(DEST) and not LIB.make_directory(DEST): raise RuntimeError('Cannot create '+DEST)
     dome = material('M_Night_Sky',(.025,.045,.095),sky=True)
-    stars = material('M_Night_Star',(5.,6.,8.))
-    code = material('M_Night_CodeStar',(8.,9.,11.))
+    stars = material('M_Night_Star',(.72,.83,1.),star_strength=24.)
+    code = material('M_Night_CodeStar',(.88,.95,1.),star_strength=42.)
     moon = material('M_Night_Moon',(1.6,1.85,2.25))
     plinth = material('M_Night_Plinth',(.12,.14,.17),False)
     origin = guide.get_actor_location()
@@ -83,18 +101,19 @@ def build():
         comp.set_material(0,mat)
         if comp.get_editor_property('static_mesh')!=mesh: raise RuntimeError('Mesh assignment failed '+name)
     # Retain the original actors: just change their lighting, do not touch map geometry.
-    sun.set_actor_rotation(unreal.Rotator(pitch=-40,yaw=45,roll=0),False)
-    directional = sun.get_component_by_class(unreal.DirectionalLightComponent)
-    directional.set_mobility(unreal.ComponentMobility.MOVABLE)
-    directional.set_editor_property('atmosphere_sun_light',False)
-    directional.set_editor_property('intensity',8.)
-    directional.set_light_color(unreal.LinearColor(.53,.67,1.,1.))
-    atmosphere.set_actor_hidden_in_game(True)
-    atmosphere.get_component_by_class(unreal.SkyAtmosphereComponent).set_visibility(False)
-    ambient = sky.get_component_by_class(unreal.SkyLightComponent)
-    ambient.set_mobility(unreal.ComponentMobility.MOVABLE)
-    ambient.set_editor_property('intensity',1.5)
-    ambient.set_editor_property('real_time_capture',True)
+    if not existing:
+        sun.set_actor_rotation(unreal.Rotator(pitch=-40,yaw=45,roll=0),False)
+        directional = sun.get_component_by_class(unreal.DirectionalLightComponent)
+        directional.set_mobility(unreal.ComponentMobility.MOVABLE)
+        directional.set_editor_property('atmosphere_sun_light',False)
+        directional.set_editor_property('intensity',8.)
+        directional.set_light_color(unreal.LinearColor(.53,.67,1.,1.))
+        atmosphere.set_actor_hidden_in_game(True)
+        atmosphere.get_component_by_class(unreal.SkyAtmosphereComponent).set_visibility(False)
+        ambient = sky.get_component_by_class(unreal.SkyLightComponent)
+        ambient.set_mobility(unreal.ComponentMobility.MOVABLE)
+        ambient.set_editor_property('intensity',1.5)
+        ambient.set_editor_property('real_time_capture',True)
     if not exposure:
         exposure = actors.spawn_actor_from_class(unreal.PostProcessVolume,unreal.Vector(),unreal.Rotator())
         if not exposure: raise RuntimeError('Could not spawn exposure volume')
