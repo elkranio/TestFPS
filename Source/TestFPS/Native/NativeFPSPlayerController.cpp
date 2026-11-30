@@ -114,6 +114,9 @@ void ANativeFPSPlayerController::SetupInputComponent()
     Input->BindAction(FireAction,ETriggerEvent::Completed,this,&ANativeFPSPlayerController::StopFire);
     Input->BindAction(FireAction,ETriggerEvent::Canceled,this,&ANativeFPSPlayerController::StopFire);
     Input->BindAction(MakeAction(EKeys::R,EInputActionValueType::Boolean),ETriggerEvent::Started,this,&ANativeFPSPlayerController::RestartArena);
+#if !UE_BUILD_SHIPPING
+    Input->BindAction(MakeAction(EKeys::P,EInputActionValueType::Boolean),ETriggerEvent::Started,this,&ANativeFPSPlayerController::StartRitualPreview);
+#endif
     Subsystem->AddMappingContext(MappingContext, 0);
     UE_LOG(LogTemp, Display, TEXT("NativeFPS: runtime input mapping ready"));
 }

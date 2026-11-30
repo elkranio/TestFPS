@@ -2,11 +2,13 @@
 
 ## Handoff
 
-- Last committed green baseline: `4295c27` (`master`), UE-09D.0 safe and stars pushed. Both playable scenes complete; no new gameplay mechanics.
-- Current delivered atom: **UE-09D.1 — Shade visual upgrade**. Pending local visual acceptance.
-- Next: final ritual/portal VFX pass, then packaged smoke test and demo recording.
+- Last committed green baseline: `8d2ec4b` (`master`), UE-09D.1 Shade V1 visually accepted. Both playable scenes complete; no new gameplay mechanics.
+- Current delivered atom: **UE-09E — Ritual / portal VFX polish and preview shortcut**. Pending local build and visual acceptance.
+- Next: final packaged smoke test and demo recording. No new gameplay mechanics.
 
 ## UE-09 — Final polish and demo
+
+- UE-09E: `NativeFPSRitual.cpp` uses existing cooked sphere and emissive materials: two animated helical filaments around the rising beam, more tapered sparks, irregular portal rim with three rotating broken arcs, inward-spiraling streaks on the dark surface, blue point light and final surge. Camera timing and normal 8.2 s ritual/quest/travel unchanged. Native camera-owned transient components only; no Niagara, new assets or map generation. Non-Shipping **P** in Shard (not during other locked interactions) starts the same exterior VFX at 1.5 s, bypasses fuel/inventory/quest checks without changing quest progress, travels to Awakening at the end. P chosen rather than F8 to avoid PIE eject. Normal ritual still requires all objectives, open burning stove and grounded player. Close UE, build, open Shard, press P to iterate on the exterior shot, stop PIE to repeat. Verify normal crystal/ritual progression separately and package both maps for the demo. No UE execution by assistant; visually tune if needed.
 
 - UE-09D.1: `Tools/Blender/build_shade.py` and `Tools/Editor/import_shade.py` generate Shade V1 (new asset directory `/Game/Shard/ShadeV1`, existing automation output `Saved/Automation/ShadeV0` retained for the CLI). Long folded robe, overlapping shoulder mantle, tapered asymmetric sleeves, pointed continuous hood shell, recessed unlit shadow face and narrow cyan emissive eyes. Subtle Fresnel cloth rim, existing smoke and native idle/turn logic; one-time upgrade sets bob 4 cm/.28 Hz, eye intensity 2.2, smoke opacity .48. Existing NPC actor, transform, interaction and dialogue retained; old V0 assets not removed. Close editor, `bash Tools/ue.sh shade`, open Shard. No native code changes. Test distant silhouette, face close-up, dialogue targeting, lighting and full interaction; commit new assets and map only after acceptance. Blender/UE not executed by assistant.
 

@@ -12,6 +12,7 @@ class ANativeStove;
 class ANativeSafe;
 class ACameraActor;
 class UStaticMeshComponent;
+class UPointLightComponent;
 struct FNativeDialogueLine;
 class UInputMappingContext;
 class UInputAction;
@@ -58,7 +59,9 @@ private:
     bool bCombatDead = false;
     bool bRestartRequested = false;
     void RestartArena();
-    bool BeginRitual(ANativeStove* Stove);
+    bool BeginRitual(ANativeStove* Stove, bool bPreview = false);
+    void StartRitualPreview();
+    bool bRitualPreview = false;
     void TickRitual(float DeltaTime);
     bool bRitualActive = false;
     bool bRitualExterior = false;
@@ -70,6 +73,8 @@ private:
     TObjectPtr<ACameraActor> RitualCamera;
     UPROPERTY(Transient)
     TArray<TObjectPtr<UStaticMeshComponent>> RitualParts;
+    UPROPERTY(Transient)
+    TObjectPtr<UPointLightComponent> RitualLight;
     UPROPERTY(Transient)
     TObjectPtr<ACameraActor> SafeCamera;
     TWeakObjectPtr<ANativeSafe> FocusedSafe;
