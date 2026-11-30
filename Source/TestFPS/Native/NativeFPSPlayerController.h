@@ -5,6 +5,8 @@
 #include "NativeFPSPlayerController.generated.h"
 
 class ANativeInteractable;
+class ANativeShade;
+struct FNativeDialogueLine;
 class UInputMappingContext;
 class UInputAction;
 struct FInputActionValue;
@@ -18,6 +20,8 @@ public:
     FString GetInteractionPrompt() const;
     void ShowInteractionNotice(const FString& Notice);
     void SetTraversalLocked(bool bLocked);
+    const FNativeDialogueLine* GetDialogueLine() const;
+    bool IsDialogueActive() const { return DialogueStep != INDEX_NONE; }
 
 protected:
     virtual void PlayerTick(float DeltaTime) override;
@@ -27,6 +31,13 @@ protected:
 
 private:
     TWeakObjectPtr<ANativeInteractable> FocusedActor;
+    TWeakObjectPtr<ANativeShade> FocusedShade;
+    TWeakObjectPtr<ANativeShade> DialogueShade;
+    int32 DialogueStep = INDEX_NONE;
+    bool bBriefingDialogue = false;
+    void BeginShadeDialogue(ANativeShade* Shade);
+    void AdvanceDialogue();
+    void FinishDialogue(bool bCompleted);
     FString InteractionNotice;
     double NoticeUntil = 0.0;
     bool bTraversalLocked = false;

@@ -1,6 +1,10 @@
 #include "NativeFPSPlayerController.h"
 #include "NativeFPSCharacter.h"
 #include "NativeHutInteraction.h"
+#include "NativeShade.h"
+#include "NativeShadeDialogue.h"
+#include "NativeShardGameState.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "NativeFPSPlayerSettings.h"
@@ -72,6 +76,7 @@ void ANativeFPSPlayerController::SetupInputComponent()
 
     Input->BindAction(MakeAction(EKeys::E, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::UseFocused);
     Input->BindAction(MakeAction(EKeys::F, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::ToggleFlashlight);
+    Input->BindAction(MakeAction(EKeys::One, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::AdvanceDialogue);
     Subsystem->AddMappingContext(MappingContext, 0);
     UE_LOG(LogTemp, Display, TEXT("NativeFPS: runtime input mapping ready"));
 }
@@ -94,6 +99,9 @@ void ANativeFPSPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReaso
 {
     if (FocusedActor.IsValid()) FocusedActor->SetFocused(false);
     FocusedActor.Reset();
+    FocusedShade.Reset();
+    DialogueShade.Reset();
+    DialogueStep = INDEX_NONE;
     RemoveMapping();
     Super::EndPlay(EndPlayReason);
 }
@@ -154,12 +162,34 @@ void ANativeFPSPlayerController::StopJump()
 void ANativeFPSPlayerController::PlayerTick(float DeltaTime)
 {
     Super::PlayerTick(DeltaTime);
-    if (IsLocalPlayerController() && GetWorld()) UpdateFocus();
+    if (!IsLocalPlayerController() || !GetWorld()) return;
+    if (IsDialogueActive())
+    {
+        if (!DialogueShade.IsValid() || !IsValid(GetPawn()))
+        {
+            FinishDialogue(false); // actor/pawn destroyed, not a player cancellation
+        }
+        else
+        {
+            FVector Eye; FRotator View;
+            GetPlayerViewPoint(Eye, View);
+            const FVector Direction = DialogueShade->GetDialogueLookTarget()-Eye;
+            if (!Direction.IsNearlyZero())
+            {
+                FRotator Target = Direction.Rotation();
+                Target.Pitch = FMath::Clamp(Target.Pitch,-85.0,85.0);
+                Target.Roll = 0.0;
+                SetControlRotation(FMath::RInterpTo(GetControlRotation(),Target,DeltaTime,6.f));
+            }
+        }
+    }
+    UpdateFocus();
 }
 
 void ANativeFPSPlayerController::UpdateFocus()
 {
     ANativeInteractable* NewFocus = nullptr;
+    ANativeShade* NewShade = nullptr;
     const auto* ControlledPawn = Cast<ANativeFPSCharacter>(GetPawn());
     if (!bTraversalLocked && IsValid(ControlledPawn) && GetWorld())
     {
@@ -169,13 +199,20 @@ void ANativeFPSPlayerController::UpdateFocus()
         FCollisionQueryParams Params(SCENE_QUERY_STAT(FPSInteraction),false,ControlledPawn);
         if (GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+View.Vector()*InteractionRange,ECC_Visibility,Params))
         {
-            for (TActorIterator<ANativeInteractable> It(GetWorld()); It; ++It)
+            NewShade = Cast<ANativeShade>(Hit.GetActor());
+            if (NewShade)
+            {
+                const auto* State = GetWorld()->GetGameState<ANativeShardGameState>();
+                if (!State || !State->IsShardSession()) NewShade = nullptr;
+            }
+            else for (TActorIterator<ANativeInteractable> It(GetWorld()); It; ++It)
             {
                 if (It->MatchesHit(Hit.GetActor()) && !It->GetPrompt(ControlledPawn).IsEmpty())
                 { NewFocus = *It; break; }
             }
         }
     }
+    FocusedShade = NewShade;
     if (FocusedActor.Get() != NewFocus)
     {
         if (FocusedActor.IsValid()) FocusedActor->SetFocused(false);
@@ -186,7 +223,8 @@ void ANativeFPSPlayerController::UpdateFocus()
 
 void ANativeFPSPlayerController::ToggleFlashlight()
 {
-    // Also available during automatic ladder traversal.
+    // Also available during automatic ladder traversal, not during conversation.
+    if (IsDialogueActive()) return;
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
         ControlledCharacter->ToggleFlashlight();
 }
@@ -195,7 +233,8 @@ void ANativeFPSPlayerController::UseFocused()
 {
     if (bTraversalLocked) return;
     UpdateFocus();
-    if (FocusedActor.IsValid()) FocusedActor->Interact(this);
+    if (FocusedShade.IsValid()) BeginShadeDialogue(FocusedShade.Get());
+    else if (FocusedActor.IsValid()) FocusedActor->Interact(this);
 }
 
 void ANativeFPSPlayerController::SetTraversalLocked(bool bLocked)
@@ -214,5 +253,48 @@ FString ANativeFPSPlayerController::GetInteractionPrompt() const
 {
     if (GetWorld() && GetWorld()->GetTimeSeconds()<NoticeUntil) return InteractionNotice;
     if (bTraversalLocked) return TEXT("");
+    if (FocusedShade.IsValid()) return TEXT("[E] Talk to the Shade");
     return FocusedActor.IsValid() ? FocusedActor->GetPrompt(Cast<ANativeFPSCharacter>(GetPawn())) : FString();
+}
+
+const FNativeDialogueLine* ANativeFPSPlayerController::GetDialogueLine() const
+{
+    return NativeShadeDialogue::Get(bBriefingDialogue, DialogueStep);
+}
+
+void ANativeFPSPlayerController::BeginShadeDialogue(ANativeShade* Shade)
+{
+    if (bTraversalLocked || !IsValid(Shade) || !GetWorld()) return;
+    auto* ControlledPawn = Cast<ANativeFPSCharacter>(GetPawn());
+    const auto* State = GetWorld()->GetGameState<ANativeShardGameState>();
+    if (!IsValid(ControlledPawn) || !State || !State->IsShardSession() ||
+        !ControlledPawn->GetCharacterMovement()->IsMovingOnGround()) return;
+    DialogueShade = Shade;
+    bBriefingDialogue = State->GetQuest().GetPhase() == EShardQuestPhase::FindHelp;
+    DialogueStep = 0;
+    ControlledPawn->SetSprinting(false);
+    ControlledPawn->StopJumping();
+    ControlledPawn->ConsumeMovementInputVector();
+    ControlledPawn->GetCharacterMovement()->StopMovementImmediately();
+    SetTraversalLocked(true);
+}
+
+void ANativeFPSPlayerController::AdvanceDialogue()
+{
+    if (!IsDialogueActive()) return;
+    if (!DialogueShade.IsValid() || !IsValid(GetPawn())) { FinishDialogue(false); return; }
+    if (++DialogueStep >= NativeShadeDialogue::Count(bBriefingDialogue)) FinishDialogue(true);
+}
+
+void ANativeFPSPlayerController::FinishDialogue(bool bCompleted)
+{
+    if (bCompleted && bBriefingDialogue && GetWorld())
+    {
+        if (auto* State = GetWorld()->GetGameState<ANativeShardGameState>())
+            State->CompleteBriefing(); // door reads the same authoritative phase
+    }
+    DialogueStep = INDEX_NONE;
+    DialogueShade.Reset();
+    bBriefingDialogue = false;
+    SetTraversalLocked(false);
 }

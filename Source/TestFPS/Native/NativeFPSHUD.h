@@ -4,6 +4,8 @@
 #include "GameFramework/HUD.h"
 #include "NativeFPSHUD.generated.h"
 
+struct FNativeDialogueLine;
+
 UCLASS()
 class TESTFPS_API ANativeFPSHUD : public AHUD
 {
@@ -23,4 +25,5 @@ private:
     float RadarDiameter = 220.f;
     void DrawRadar();
     void DrawQuest();
+    void DrawDialogue(const FNativeDialogueLine& Line);
 };

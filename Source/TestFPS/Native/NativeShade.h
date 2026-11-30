@@ -9,14 +9,16 @@ class UStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UBoxComponent;
 
-// Visual NPC only. Dialogue and quest events are added in UE-02C.2.
+// Existing visual NPC; a query-only box makes the whole silhouette interactable.
 UCLASS(NotBlueprintable, meta=(DisplayName="Shade NPC"))
 class TESTFPS_API ANativeShade : public AActor
 {
     GENERATED_BODY()
 public:
     ANativeShade();
+    FVector GetDialogueLookTarget() const;
     UPROPERTY(VisibleAnywhere, Category="Shade")
     TObjectPtr<UStaticMeshComponent> Robe;
     UPROPERTY(VisibleAnywhere, Category="Shade")
@@ -45,6 +47,8 @@ protected:
 private:
     UPROPERTY(VisibleAnywhere, Category="Shade")
     TObjectPtr<USceneComponent> VisualRoot;
+    UPROPERTY(VisibleAnywhere, Category="Shade|Interaction")
+    TObjectPtr<UBoxComponent> TalkVolume;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> EyeMID;
     UPROPERTY(Transient)

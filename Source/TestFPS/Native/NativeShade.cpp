@@ -1,5 +1,6 @@
 #include "NativeShade.h"
 #include "Components/SceneComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Pawn.h"
@@ -14,6 +15,16 @@ ANativeShade::ANativeShade()
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("ShadeRoot")));
     VisualRoot = CreateDefaultSubobject<USceneComponent>(TEXT("VisualRoot"));
     VisualRoot->SetupAttachment(GetRootComponent());
+    TalkVolume = CreateDefaultSubobject<UBoxComponent>(TEXT("TalkVolume"));
+    TalkVolume->SetupAttachment(VisualRoot);
+    TalkVolume->SetRelativeLocation(FVector(0,0,115.f));
+    TalkVolume->SetBoxExtent(FVector(48.f,48.f,110.f));
+    TalkVolume->SetCollisionObjectType(ECC_WorldDynamic);
+    TalkVolume->SetCollisionResponseToAllChannels(ECR_Ignore);
+    TalkVolume->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
+    TalkVolume->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    TalkVolume->SetGenerateOverlapEvents(false);
+    TalkVolume->SetHiddenInGame(true);
     auto Setup = [this](UStaticMeshComponent* Mesh)
     {
         Mesh->SetupAttachment(VisualRoot);
@@ -29,6 +40,10 @@ ANativeShade::ANativeShade()
 void ANativeShade::BeginPlay()
 {
     Super::BeginPlay();
+    // Reassert the query-only settings for an actor already saved in the map.
+    TalkVolume->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    TalkVolume->SetCollisionResponseToAllChannels(ECR_Ignore);
+    TalkVolume->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
     // The eyes' imported bounds identify the actual model-facing axis after FBX conversion.
     if (const UStaticMesh* Mesh = Eyes->GetStaticMesh())
     {
@@ -53,6 +68,12 @@ void ANativeShade::BeginPlay()
         Puffs.Add(Puff);
         PuffMaterials.Add(Puff->CreateDynamicMaterialInstance(0, SmokeMaterial));
     }
+}
+
+FVector ANativeShade::GetDialogueLookTarget() const
+{
+    // Imported eye mesh has a common origin at ground level; use its actual bounds.
+    return Eyes && Eyes->GetStaticMesh() ? Eyes->Bounds.Origin : GetActorLocation()+FVector(0,0,180.f);
 }
 
 void ANativeShade::Tick(float DeltaSeconds)

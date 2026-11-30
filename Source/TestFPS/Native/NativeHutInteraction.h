@@ -68,6 +68,7 @@ private:
     float CurrentAngle = 0.f;
     float GoalAngle = 0.f;
     bool bReady = false;
+    bool IsLocked() const;
     FVector DirectionAt(float Angle) const;
     bool MakeRoom(ANativeFPSCharacter* Pawn, float Angle, float DeltaSeconds);
 };

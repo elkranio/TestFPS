@@ -2,6 +2,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "NativeFPSPlayerController.h"
+#include "NativeShadeDialogue.h"
 #include "NativeFPSPlayerSettings.h"
 #include "NativeHutInteraction.h"
 #include "NativeShardGameState.h"
@@ -14,6 +15,14 @@ void ANativeFPSHUD::DrawHUD()
 {
     Super::DrawHUD();
     if (!Canvas) { return; }
+    if (const auto* Controller = Cast<ANativeFPSPlayerController>(GetOwningPlayerController()))
+    {
+        if (const FNativeDialogueLine* Line = Controller->GetDialogueLine())
+        {
+            DrawDialogue(*Line);
+            return; // no radar, crosshair, prompts or quest panel during dialogue
+        }
+    }
 
     const float X = Canvas->ClipX * 0.5f;
     const float Y = Canvas->ClipY * 0.5f;
@@ -258,4 +267,67 @@ void ANativeFPSHUD::DrawQuest()
         DrawText(Row.Text,Color,X+(Row.bCheckbox?19.f*Scale:0.f),Y,SmallFont,Scale);
         Y += RowH;
     }
+    if (State->IsQuestUpdateVisible())
+    {
+        const FString Notice = TEXT("QUEST UPDATED");
+        float NoticeW=0.f, NoticeH=0.f;
+        GetTextSize(Notice,NoticeW,NoticeH,SmallFont,Scale);
+        DrawRect(Background,Left,Top+Height+8.f*Scale,NoticeW+Padding*2.f,NoticeH+12.f*Scale);
+        DrawText(Notice,FLinearColor(.95f,.77f,.40f),Left+Padding,Top+Height+14.f*Scale,SmallFont,Scale);
+    }
+}
+
+void ANativeFPSHUD::DrawDialogue(const FNativeDialogueLine& Line)
+{
+    if (!Canvas || !GEngine) return;
+    UFont* Font = GEngine->GetMediumFont();
+    UFont* Small = GEngine->GetSmallFont();
+    if (!Font || !Small) return;
+    const float Scale = FMath::Clamp(Canvas->ClipY/1080.f,.55f,2.f);
+    const float Width = FMath::Min(900.f*Scale,Canvas->ClipX*.88f);
+    const float Padding = 24.f*Scale;
+    const float TextWidth = Width-2.f*Padding;
+    const float Left = (Canvas->ClipX-Width)*.5f;
+    const FLinearColor Gold(.95f,.77f,.40f,1.f);
+    const FLinearColor White(.95f,.97f,.93f,1.f);
+    const FLinearColor Muted(.66f,.75f,.70f,1.f);
+    const FLinearColor Background(.025f,.047f,.044f,.94f);
+    struct FWord { FString Text; float X; int32 Row; bool bGold; };
+    TArray<FString> Tokens;
+    FString(Line.Text).ParseIntoArrayWS(Tokens);
+    TArray<FWord> Words;
+    float SpaceW=0.f, FontH=0.f;
+    GetTextSize(TEXT(" "),SpaceW,FontH,Font,Scale);
+    float DummyW=0.f;
+    GetTextSize(TEXT("Ag"),DummyW,FontH,Font,Scale);
+    const float LineH = FontH+5.f*Scale;
+    int32 Row = 0;
+    float Cursor = 0.f;
+    for (const FString& Token : Tokens)
+    {
+        const bool bGold = Token.Contains(TEXT("**"));
+        const FString Word = Token.Replace(TEXT("**"),TEXT(""));
+        float W=0.f,H=0.f;
+        GetTextSize(Word,W,H,Font,Scale);
+        if (Cursor>0.f && Cursor+W>TextWidth) { ++Row; Cursor=0.f; }
+        Words.Add({Word,Cursor,Row,bGold});
+        Cursor += W+SpaceW;
+    }
+    float HeaderW=0.f, HeaderH=0.f, ReplyW=0.f, ReplyH=0.f;
+    GetTextSize(TEXT("THE SHADE"),HeaderW,HeaderH,Small,Scale);
+    const FString Reply = FString::Printf(TEXT("[1] %s"),Line.Reply);
+    // Fit the short reply at narrow viewport sizes as well.
+    GetTextSize(Reply,ReplyW,ReplyH,Font,Scale);
+    const float ReplyScale = ReplyW>TextWidth ? Scale*TextWidth/ReplyW : Scale;
+    const float Height = Padding*2.f+HeaderH+14.f*Scale+(Row+1)*LineH+18.f*Scale+ReplyH+16.f*Scale;
+    const float Top = Canvas->ClipY-40.f*Scale-Height;
+    DrawRect(Background,Left,Top,Width,Height);
+    DrawRect(Gold,Left,Top,3.f*Scale,Height);
+    DrawText(TEXT("THE SHADE"),Gold,Left+Padding,Top+Padding,Small,Scale);
+    const float BodyY = Top+Padding+HeaderH+14.f*Scale;
+    for (const FWord& Word : Words)
+        DrawText(Word.Text,Word.bGold?Gold:White,Left+Padding+Word.X,BodyY+Word.Row*LineH,Font,Scale);
+    const float ReplyY = BodyY+(Row+1)*LineH+18.f*Scale;
+    DrawLine(Left+Padding,ReplyY-8.f*Scale,Left+Width-Padding,ReplyY-8.f*Scale,Muted,Scale);
+    DrawText(Reply,Gold,Left+Padding,ReplyY,Font,ReplyScale);
 }

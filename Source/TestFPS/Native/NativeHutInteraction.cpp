@@ -1,6 +1,7 @@
 #include "NativeHutInteraction.h"
 #include "NativeFPSCharacter.h"
 #include "NativeFPSPlayerController.h"
+#include "NativeShardGameState.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
@@ -94,7 +95,7 @@ void ANativeHutDoor::BeginPlay()
     AttachVisual(HardwareActor);
     DoorBox->SetBoxExtent(FVector(PanelLength*.5f, 6.f, Extent.Z));
     DoorBox->SetRelativeLocation(FVector(PanelLength*.5f,0,LeafVerticalOffset));
-    CurrentAngle = GoalAngle = OpenDegrees;
+    CurrentAngle = GoalAngle = IsLocked() ? 0.f : OpenDegrees;
     SetActorRotation(DirectionAt(CurrentAngle).Rotation());
     DoorBox->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
     bReady = true;
@@ -116,14 +117,23 @@ void ANativeHutDoor::SetFocused(bool bFocused)
     if (IsValid(HardwareActor)) HardwareActor->GetStaticMeshComponent()->SetOverlayMaterial(bFocused ? FocusMaterial.Get() : nullptr);
 }
 
+bool ANativeHutDoor::IsLocked() const
+{
+    const UWorld* World = GetWorld();
+    const auto* State = World ? World->GetGameState<ANativeShardGameState>() : nullptr;
+    return State && State->IsShardSession() && State->GetQuest().GetPhase() == EShardQuestPhase::FindHelp;
+}
+
 FString ANativeHutDoor::GetPrompt(const ANativeFPSCharacter* Pawn) const
 {
+    if (bReady && IsLocked()) return TEXT("[E] Locked");
     return bReady ? (GoalAngle > 0.f ? TEXT("[E] Close door") : TEXT("[E] Open door")) : TEXT("");
 }
 
 void ANativeHutDoor::Interact(ANativeFPSPlayerController* Player)
 {
     if (!bReady || !IsValid(Player)) return;
+    if (IsLocked()) { Player->ShowInteractionNotice(TEXT("The door is locked")); return; }
     ActivePawn = Cast<ANativeFPSCharacter>(Player->GetPawn());
     GoalAngle = GoalAngle > 0.f ? 0.f : OpenDegrees;
 }

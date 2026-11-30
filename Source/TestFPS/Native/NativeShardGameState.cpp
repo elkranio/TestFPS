@@ -10,17 +10,33 @@ bool ANativeShardGameState::IsShardSession() const
 
 bool ANativeShardGameState::CompleteBriefing()
 {
-    return IsShardSession() && Quest.CompleteBriefing();
+    if (!IsShardSession() || !Quest.CompleteBriefing()) return false;
+    NotifyQuestUpdated();
+    return true;
 }
 
 bool ANativeShardGameState::MarkObjectiveComplete(EShardObjective Objective)
 {
-    return IsShardSession() && Quest.MarkObjectiveComplete(Objective);
+    if (!IsShardSession() || !Quest.MarkObjectiveComplete(Objective)) return false;
+    NotifyQuestUpdated();
+    return true;
 }
 
 bool ANativeShardGameState::CompleteEscape()
 {
-    return IsShardSession() && Quest.CompleteEscape();
+    if (!IsShardSession() || !Quest.CompleteEscape()) return false;
+    NotifyQuestUpdated();
+    return true;
+}
+
+void ANativeShardGameState::NotifyQuestUpdated()
+{
+    if (GetWorld()) QuestUpdateUntil = GetWorld()->GetTimeSeconds()+3.0;
+}
+
+bool ANativeShardGameState::IsQuestUpdateVisible() const
+{
+    return GetWorld() && GetWorld()->GetTimeSeconds() < QuestUpdateUntil;
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

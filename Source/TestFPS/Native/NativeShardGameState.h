@@ -17,7 +17,10 @@ public:
     bool CompleteBriefing();
     bool MarkObjectiveComplete(EShardObjective Objective);
     bool CompleteEscape();
+    bool IsQuestUpdateVisible() const;
 
 private:
     FShardQuestProgress Quest;
+    double QuestUpdateUntil = -1.0;
+    void NotifyQuestUpdated();
 };
