@@ -301,37 +301,49 @@ void ANativeFPSHUD::DrawQuest()
 {
     const UWorld* World = GetWorld();
     const auto* State = World ? World->GetGameState<ANativeShardGameState>() : nullptr;
-    if (!Canvas || !GEngine || !IsValid(State) || !State->IsShardSession()) return;
-    UFont* SmallFont = GEngine->GetSmallFont();
-    UFont* MediumFont = GEngine->GetMediumFont();
-    if (!SmallFont || !MediumFont) return;
+    if (!Canvas || !GEngine || !IsValid(State) || !State->IsShardSession() || Canvas->ClipX<=0.f || Canvas->ClipY<=0.f) return;
+    UFont* BodyFont = GEngine->GetMediumFont();
+    UFont* TitleFont = GEngine->GetLargeFont();
+    if (!BodyFont) return;
+    if (!TitleFont) TitleFont = BodyFont;
+
+    // Logical layout at 1080p. Unlike the previous SmallFont*Scale, size the
+    // font from its measured line height, not from an assumed font asset size.
+    // ClipX also constrains the card on narrow PIE or windowed viewports.
+    const float S = FMath::Min(FMath::Clamp(Canvas->ClipY/1080.f,.5f,2.f),Canvas->ClipX/900.f);
+    auto FontScale = [this,S](UFont* Font, float Pixels)
+    {
+        float W=0.f,H=0.f;
+        GetTextSize(TEXT("Ag"),W,H,Font,1.f);
+        return Pixels*S/FMath::Max(1.f,H);
+    };
+    auto Fit = [this](const FString& Text, UFont* Font, float Desired, float Available)
+    {
+        float W=0.f,H=0.f;
+        GetTextSize(Text,W,H,Font,Desired);
+        return W>Available && W>0.f ? Desired*Available/W : Desired;
+    };
+    const float LabelScale = FontScale(BodyFont,16.f);
+    const float TitleScale = FontScale(TitleFont,30.f);
+    const float BodyScale = FontScale(BodyFont,22.f);
+    const float Left = 28.f*S, Top = 28.f*S;
+    const float Width = 420.f*S, Padding = 20.f*S;
+    const float X = Left+Padding, InnerWidth = Width-2.f*Padding;
+    const FLinearColor Background(.018f,.026f,.041f,.92f);
+    const FLinearColor Gold(.95f,.77f,.40f,1.f);
+    const FLinearColor TitleColor(.96f,.97f,.99f,1.f);
+    const FLinearColor Muted(.64f,.70f,.77f,1.f);
+    const FLinearColor DoneColor(.54f,.82f,.70f,1.f);
+    const FLinearColor Track(.13f,.18f,.23f,1.f);
 
     const FShardQuestProgress& Quest = State->GetQuest();
     const EShardQuestPhase Phase = Quest.GetPhase();
-    const float Scale = FMath::Clamp(Canvas->ClipY / 1080.f, .55f, 2.f);
-    const float Left = 24.f*Scale;
-    const float Top = 24.f*Scale;
-    const float Padding = 14.f*Scale;
-    const FLinearColor Muted(.64f,.74f,.69f,1.f);
-    const FLinearColor TitleColor(.95f,.97f,.93f,1.f);
-    const FLinearColor DoneColor(.48f,.86f,.59f,1.f);
-    const FLinearColor Background(.025f,.047f,.044f,.85f);
-
-    struct FRow
-    {
-        FString Text;
-        bool bChecked;
-        bool bCheckbox;
-    };
+    struct FRow { FString Text; bool bChecked; bool bCheckbox; };
     TArray<FRow> Rows;
     if (Phase == EShardQuestPhase::FindHelp)
-    {
         Rows.Add({TEXT("Find someone who can help"),false,false});
-    }
     else if (Phase == EShardQuestPhase::Escaped)
-    {
         Rows.Add({TEXT("Quest completed"),true,false});
-    }
     else
     {
         Rows.Add({TEXT("Find matches"),Quest.IsComplete(EShardObjective::Matches),true});
@@ -341,56 +353,78 @@ void ANativeFPSHUD::DrawQuest()
         if (Phase == EShardQuestPhase::PortalOpen)
             Rows.Add({TEXT("Enter the portal"),false,false});
     }
+    int32 Complete = 0;
+    int32 Total = 0;
+    for (const FRow& Row : Rows)
+        if (Row.bCheckbox) { ++Total; if (Row.bChecked) ++Complete; }
 
-    const FString Header = TEXT("CURRENT QUEST");
-    const FString Title = TEXT("Escape the Shard");
-    float Width = 0.f, HeaderH = 0.f, TitleH = 0.f, TextW = 0.f, TextH = 0.f;
-    GetTextSize(Header,Width,HeaderH,SmallFont,Scale);
-    GetTextSize(Title,TextW,TitleH,MediumFont,Scale);
-    Width = FMath::Max(Width,TextW);
-    float RowH = 0.f;
-    for (const FRow& Row : Rows)
+    const float RowH = 34.f*S;
+    const float RowsTop = Top+Padding+72.f*S;
+    const float Height = RowsTop-Top+Rows.Num()*RowH+Padding-4.f*S;
+    // One card, no frames around individual objectives.
+    DrawRect(FLinearColor(0.f,0.f,0.f,.25f),Left+3.f*S,Top+4.f*S,Width,Height);
+    DrawRect(Background,Left,Top,Width,Height);
+    DrawRect(Gold,Left,Top,3.f*S,Height);
+    DrawText(TEXT("MAIN QUEST"),Gold,X,Top+Padding,BodyFont,LabelScale);
+    if (Total>0)
     {
-        GetTextSize(Row.Text,TextW,TextH,SmallFont,Scale);
-        Width = FMath::Max(Width,TextW+(Row.bCheckbox?19.f*Scale:0.f));
-        RowH = FMath::Max(RowH,TextH);
+        const FString Counter = FString::Printf(TEXT("%d / %d"),Complete,Total);
+        float W=0.f,H=0.f;
+        GetTextSize(Counter,W,H,BodyFont,LabelScale);
+        DrawText(Counter,Muted,X+InnerWidth-W,Top+Padding,BodyFont,LabelScale);
     }
-    RowH += 6.f*Scale;
-    const float Height = Padding*2.f+HeaderH+TitleH+10.f*Scale+Rows.Num()*RowH;
-    DrawRect(Background,Left,Top,Width+Padding*2.f,Height);
-    const float X = Left+Padding;
-    float Y = Top+Padding;
-    DrawText(Header,Muted,X,Y,SmallFont,Scale);
-    Y += HeaderH+3.f*Scale;
-    DrawText(Title,TitleColor,X,Y,MediumFont,Scale);
-    Y += TitleH+7.f*Scale;
+    const FString Title = TEXT("Escape the Shard");
+    DrawText(Title,TitleColor,X,Top+Padding+23.f*S,TitleFont,Fit(Title,TitleFont,TitleScale,InnerWidth));
+    const float TrackY = RowsTop-12.f*S;
+    if (Total>0)
+    {
+        const float Gap = 4.f*S;
+        const float Segment = (InnerWidth-Gap*(Total-1))/Total;
+        for (int32 I=0; I<Total; ++I)
+            DrawRect(I<Complete ? DoneColor : Track,X+I*(Segment+Gap),TrackY,Segment,3.f*S);
+    }
+    else DrawRect(Track,X,TrackY,InnerWidth,2.f*S);
+
+    float Y = RowsTop;
     for (const FRow& Row : Rows)
     {
-        const FLinearColor Color = Row.bChecked ? DoneColor : TitleColor;
+        const float B=16.f*S;
+        const float BY=Y+(RowH-B)*.5f;
         if (Row.bCheckbox)
         {
-            const float B = 10.f*Scale;
-            const float BY = Y+(RowH-6.f*Scale-B)*.5f;
-            DrawLine(X,BY,X+B,BY,Muted,Scale);
-            DrawLine(X+B,BY,X+B,BY+B,Muted,Scale);
-            DrawLine(X+B,BY+B,X,BY+B,Muted,Scale);
-            DrawLine(X,BY+B,X,BY,Muted,Scale);
+            const FLinearColor Outline = Row.bChecked ? DoneColor : Muted;
+            if (Row.bChecked) DrawRect(FLinearColor(.14f,.28f,.23f,1.f),X,BY,B,B);
+            DrawLine(X,BY,X+B,BY,Outline,1.2f*S);
+            DrawLine(X+B,BY,X+B,BY+B,Outline,1.2f*S);
+            DrawLine(X+B,BY+B,X,BY+B,Outline,1.2f*S);
+            DrawLine(X,BY+B,X,BY,Outline,1.2f*S);
             if (Row.bChecked)
             {
-                DrawLine(X+2.f*Scale,BY+B*.55f,X+B*.45f,BY+B*.8f,DoneColor,1.5f*Scale);
-                DrawLine(X+B*.45f,BY+B*.8f,X+B*.85f,BY+B*.2f,DoneColor,1.5f*Scale);
+                DrawLine(X+B*.20f,BY+B*.52f,X+B*.42f,BY+B*.75f,DoneColor,2.f*S);
+                DrawLine(X+B*.42f,BY+B*.75f,X+B*.82f,BY+B*.24f,DoneColor,2.f*S);
             }
         }
-        DrawText(Row.Text,Color,X+(Row.bCheckbox?19.f*Scale:0.f),Y,SmallFont,Scale);
-        Y += RowH;
+        else
+        {
+            DrawRect(Row.bChecked ? DoneColor : Gold,X+5.f*S,Y+(RowH-6.f*S)*.5f,6.f*S,6.f*S);
+        }
+        const float TextX = X+28.f*S;
+        const float TextScale = Fit(Row.Text,BodyFont,BodyScale,InnerWidth-28.f*S);
+        float W=0.f,H=0.f;
+        GetTextSize(Row.Text,W,H,BodyFont,TextScale);
+        DrawText(Row.Text,Row.bChecked ? DoneColor : TitleColor,TextX,Y+(RowH-H)*.5f,BodyFont,TextScale);
+        Y+=RowH;
     }
     if (State->IsQuestUpdateVisible())
     {
         const FString Notice = TEXT("QUEST UPDATED");
-        float NoticeW=0.f, NoticeH=0.f;
-        GetTextSize(Notice,NoticeW,NoticeH,SmallFont,Scale);
-        DrawRect(Background,Left,Top+Height+8.f*Scale,NoticeW+Padding*2.f,NoticeH+12.f*Scale);
-        DrawText(Notice,FLinearColor(.95f,.77f,.40f),Left+Padding,Top+Height+14.f*Scale,SmallFont,Scale);
+        const float NoticeScale = FontScale(BodyFont,18.f);
+        float W=0.f,H=0.f;
+        GetTextSize(Notice,W,H,BodyFont,NoticeScale);
+        const float NoticeTop = Top+Height+8.f*S;
+        DrawRect(Background,Left,NoticeTop,W+32.f*S,H+16.f*S);
+        DrawRect(Gold,Left,NoticeTop,3.f*S,H+16.f*S);
+        DrawText(Notice,Gold,Left+16.f*S,NoticeTop+8.f*S,BodyFont,NoticeScale);
     }
 }
 

@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove', 'items', 'tree', 'stove-fx', 'night', 'safe', 'ritual', 'pistol', 'rifle', 'training', 'combat')]
+    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove', 'items', 'tree', 'stove-fx', 'night', 'safe', 'ritual', 'pistol', 'rifle', 'training', 'combat', 'package')]
     [string]$Action = 'info',
     [string]$Map = ''
 )
@@ -81,6 +81,31 @@ switch ($Action) {
         $result = $LASTEXITCODE
         if ($result -ne 0) { Write-Host "BUILD FAILED ($result)"; exit $result }
         Write-Host 'BUILD OK'
+    }
+    'package' {
+        if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd, TestFPS, TestFPS-Win64-Development -ErrorAction SilentlyContinue) {
+            throw 'Close Unreal Editor and the packaged game before packaging.'
+        }
+        $projectDir = Split-Path -Parent $project
+        $uat = Join-Path $engine 'Engine\Build\BatchFiles\RunUAT.bat'
+        $archive = Join-Path $projectDir 'Saved\Builds\Win64-Development'
+        if (-not (Test-Path -LiteralPath $uat -PathType Leaf)) { throw 'RunUAT.bat not found.' }
+        foreach ($mapFile in @('Content\Shard\Lvl_Shard.umap', 'Content\Awakening\Lvl_Awakening.umap')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $projectDir $mapFile) -PathType Leaf)) {
+                throw "Missing demo map: $mapFile"
+            }
+        }
+        # Real game target, cook both demo maps (including the runtime OpenLevel destination).
+        # Output under Saved/ is ignored by Git. Development preserves useful logs for the first smoke test.
+        & $uat BuildCookRun "-project=$project" '-target=TestFPS' '-platform=Win64' '-clientconfig=Development' '-noP4' '-build' '-cook' '-stage' '-package' '-pak' '-archive' "-archivedirectory=$archive" '-map=/Game/Shard/Lvl_Shard+/Game/Awakening/Lvl_Awakening' '-prereqs' '-unattended' '-utf8output'
+        $result = $LASTEXITCODE
+        if ($result -ne 0) { throw "Packaging failed (exit $result); see UAT output above." }
+        $exe = @('Windows\TestFPS.exe', 'WindowsNoEditor\TestFPS.exe', 'TestFPS.exe') | ForEach-Object {
+            Join-Path $archive $_
+        } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        if (-not $exe) { throw "UAT succeeded but the root TestFPS.exe was not found under $archive." }
+        Write-Host "PACKAGE OK: $exe"
+        Write-Host 'To share the game, archive the whole platform folder, not just the EXE.'
     }
     'editor' {
         Start-Process -FilePath $editor -ArgumentList (('"{0}"' -f $project) + $mapArg) -WorkingDirectory (Split-Path -Parent $project)

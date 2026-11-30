@@ -2,9 +2,14 @@
 
 ## Handoff
 
-- Last committed green baseline: `1bd9fef` (`master`), UE-08B pursuit accepted and pushed. Shard escape loop complete and unchanged.
-- Current delivered atom: **UE-08C — Combat arena, enemy attacks, respawn and player death**. Pending local build, map update and play acceptance.
-- Next: tune the combat loop from play feedback. Test directly in `/Game/Awakening/Lvl_Awakening`.
+- Last committed green baseline: `9261048` (`master`), UE-08C combat loop accepted as good enough. Both playable scenes complete; scope frozen (no new gameplay mechanics).
+- Current delivered atom: **UE-09A — Quest HUD polish and packaged build workflow**. Pending editor and packaged Win64 play acceptance.
+- Next: polish Shard dialogue and interaction feedback readability, then a limited visual pass (Shade/environment if needed), final packaged smoke test and demo recording. Awakening remains the accepted basic gunplay proof of concept.
+
+## UE-09 — Final polish and demo
+
+- UE-09A changes only the Shard quest presentation in `NativeFPSHUD.cpp`: one dark slate card with gold accent, MAIN QUEST label, larger measured text heights (16/30/22 px at 1080p), 420 px logical width, 34 px objective rows, legible completion checks, segmented progress and completed/total counter after briefing. Scale from Canvas height, limit width on narrow windows, fit text to available space; same objective strings, state and update timing. Dialogue, interaction prompt, radar, hotbar and Awakening HUD untouched. No new fonts/assets/maps. Test before and after briefing, partial and full completion, update notice, 720p/1080p/1440p, editor and packaged EXE.
+- `bash Tools/ue.sh package` invokes UAT BuildCookRun for TestFPS Win64 Development, cook/stage/pak/archive both Shard and Awakening, output `Saved/Builds/Win64-Development/Windows/TestFPS.exe` (prints actual root EXE path). `GameDefaultMap` is Shard; EditorStartupMap stays Sandbox. Both runtime maps listed in packaging config and UAT map arguments because ritual loads Awakening by name. Build output ignored by Git; distribute entire platform folder, not just executable. Close editor/game before packaging. Verify actual startup, font sizes at fixed resolutions, full ritual map transition and Awakening R restart in the packaged executable. UE/UAT and visual verification not executed by assistant.
 
 ## UE-08 — Combat enemies and weapons
 
