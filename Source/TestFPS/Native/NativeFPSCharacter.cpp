@@ -2,6 +2,8 @@
 #include "NativeFPSPlayerSettings.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -16,6 +18,23 @@ ANativeFPSCharacter::ANativeFPSCharacter()
     FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
     FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
     FirstPersonCamera->bUsePawnControlRotation = true;
+
+    HeldItemRoot = CreateDefaultSubobject<USceneComponent>(TEXT("HeldItemRoot"));
+    HeldItemRoot->SetupAttachment(FirstPersonCamera);
+    auto SetupHeldMesh = [this](UStaticMeshComponent* HeldMeshComponent)
+    {
+        HeldMeshComponent->SetupAttachment(HeldItemRoot);
+        HeldMeshComponent->SetMobility(EComponentMobility::Movable);
+        HeldMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        HeldMeshComponent->SetGenerateOverlapEvents(false);
+        HeldMeshComponent->SetCastShadow(false);
+        HeldMeshComponent->SetOnlyOwnerSee(true);
+        HeldMeshComponent->SetVisibility(false);
+    };
+    HeldMain = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeldItemMain"));
+    HeldDetail = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeldItemDetail"));
+    SetupHeldMesh(HeldMain);
+    SetupHeldMesh(HeldDetail);
 
     Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
     Flashlight->SetupAttachment(FirstPersonCamera);

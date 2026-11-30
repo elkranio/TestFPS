@@ -1,0 +1,128 @@
+#include "NativeFPSCharacter.h"
+#include "NativePickup.h"
+#include "Camera/CameraComponent.h"
+#include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+namespace
+{
+constexpr float EquipSeconds = .24f;
+constexpr float HolsterSeconds = .17f;
+constexpr float WindupEnd = .19f;
+constexpr float ImpactTime = .32f;
+constexpr float SwingEnd = .66f;
+float Ease(float T) { T = FMath::Clamp(T,0.f,1.f); return T*T*(3.f-2.f*T); }
+}
+
+void ANativeFPSCharacter::SetHeldItemMeshes(ANativePickup* Item)
+{
+    DisplayedItem = Item;
+    auto CopyMesh = [](UStaticMeshComponent* Dest, const UStaticMeshComponent* Source)
+    {
+        Dest->SetStaticMesh(Source ? Source->GetStaticMesh() : nullptr);
+        if (Source)
+            for (int32 I=0; I<Source->GetNumMaterials(); ++I) Dest->SetMaterial(I,Source->GetMaterial(I));
+        Dest->SetVisibility(false);
+    };
+    CopyMesh(HeldMain,Item ? Item->MainMesh.Get() : nullptr);
+    CopyMesh(HeldDetail,Item ? Item->DetailMesh.Get() : nullptr);
+}
+
+void ANativeFPSCharacter::ClearHeldItemView()
+{
+    EquipAlpha = 0.f;
+    SwingAge = -1.f;
+    WalkPhase = BobWeight = 0.f;
+    HeldMain->SetVisibility(false);
+    HeldDetail->SetVisibility(false);
+    if (DisplayedItem.IsValid() || HeldMain->GetStaticMesh() || HeldDetail->GetStaticMesh()) SetHeldItemMeshes(nullptr);
+    DisplayedItem.Reset();
+}
+
+bool ANativeFPSCharacter::IsHeldItemReady(const ANativePickup* Item) const
+{
+    return Item && DisplayedItem.Get()==Item && EquipAlpha>=.98f && SwingAge<0.f;
+}
+
+void ANativeFPSCharacter::StartAxeSwing(const ANativePickup* Item)
+{
+    if (IsHeldItemReady(Item) && Item->ItemKind==EShardItem::Axe) SwingAge = 0.f;
+}
+
+bool ANativeFPSCharacter::UpdateHeldItemView(ANativePickup* Desired, float DeltaSeconds)
+{
+    // Only a local visual. World item stays stored, with collision disabled.
+    if (!IsLocallyControlled()) { ClearHeldItemView(); return false; }
+    if (!IsValid(Desired) || !Desired->IsStored() ||
+        (Desired->ItemKind!=EShardItem::Axe && Desired->ItemKind!=EShardItem::Matches)) Desired = nullptr;
+    if (!DisplayedItem.IsValid() && (HeldMain->GetStaticMesh() || HeldDetail->GetStaticMesh())) ClearHeldItemView();
+    if (DisplayedItem.Get()!=Desired)
+    {
+        SwingAge = -1.f; // switching/holstering cancels any pending impact
+        EquipAlpha = FMath::Max(0.f,EquipAlpha-DeltaSeconds/HolsterSeconds);
+        if (EquipAlpha<=0.f) SetHeldItemMeshes(Desired);
+    }
+    if (DisplayedItem.Get()==Desired && Desired)
+        EquipAlpha = FMath::Min(1.f,EquipAlpha+DeltaSeconds/EquipSeconds);
+    const ANativePickup* Item = DisplayedItem.Get();
+    if (!Item) return false;
+
+    const bool bAxe = Item->ItemKind==EShardItem::Axe;
+    const float Speed = static_cast<float>(GetVelocity().Size2D());
+    const float TargetBob = GetCharacterMovement()->IsMovingOnGround() ? FMath::Clamp(Speed/350.f,0.f,1.f) : 0.f;
+    BobWeight = FMath::FInterpTo(BobWeight,TargetBob,DeltaSeconds,8.f);
+    WalkPhase = FMath::Fmod(WalkPhase+DeltaSeconds*(8.f+Speed*.014f),2.f*PI);
+    const float Raise = Ease(EquipAlpha);
+    // Small, camera-relative meshes avoid a giant world-scale axe filling the view.
+    const float FovScale = FMath::Tan(FMath::DegreesToRadians(FirstPersonCamera->FieldOfView*.5f));
+    FVector Position = bAxe ? FVector(38,23*FovScale,-24*FovScale) : FVector(32,19*FovScale,-12*FovScale);
+    Position.Z -= (1.f-Raise)*30.f;
+    Position.Y += FMath::Cos(WalkPhase)*BobWeight*1.1f;
+    Position.Z += FMath::Sin(WalkPhase)*BobWeight*.75f;
+    FRotator Pose = bAxe ? FRotator(-8,0,-18) : FRotator(65,0,-12);
+    Pose.Roll -= (1.f-Raise)*22.f;
+    bool bImpact = false;
+    if (SwingAge>=0.f && bAxe)
+    {
+        const float OldAge = SwingAge;
+        SwingAge = FMath::Min(SwingEnd,SwingAge+DeltaSeconds);
+        bImpact = OldAge<ImpactTime && SwingAge>=ImpactTime;
+        float Pitch=0.f, Roll=0.f, Forward=0.f, Side=0.f, Down=0.f;
+        if (SwingAge<WindupEnd)
+        {
+            const float T=Ease(SwingAge/WindupEnd);
+            Pitch=32.f*T; Roll=-24.f*T; Forward=-5.f*T; Side=4.f*T; Down=2.f*T;
+        }
+        else if (SwingAge<ImpactTime)
+        {
+            const float T=Ease((SwingAge-WindupEnd)/(ImpactTime-WindupEnd));
+            Pitch=FMath::Lerp(32.f,-54.f,T); Roll=FMath::Lerp(-24.f,48.f,T);
+            Forward=FMath::Lerp(-5.f,13.f,T); Side=FMath::Lerp(4.f,-11.f,T); Down=FMath::Lerp(2.f,-7.f,T);
+        }
+        else
+        {
+            const float T=1.f-Ease((SwingAge-ImpactTime)/(SwingEnd-ImpactTime));
+            Pitch=-54.f*T; Roll=48.f*T; Forward=13.f*T; Side=-11.f*T; Down=-7.f*T;
+        }
+        Pose.Pitch+=Pitch; Pose.Roll+=Roll;
+        Position+=FVector(Forward,Side,Down);
+        if (SwingAge>=SwingEnd) SwingAge=-1.f;
+    }
+    HeldItemRoot->SetRelativeLocation(Position);
+    HeldItemRoot->SetRelativeRotation(Pose);
+    HeldItemRoot->SetRelativeScale3D(FVector(bAxe?.42f:1.45f));
+    // FBX conversion may swap X/Y; orient the broad axe head toward camera.
+    float MeshYaw=0.f;
+    if (bAxe && HeldDetail->GetStaticMesh())
+    {
+        const FVector E = HeldDetail->GetStaticMesh()->GetBounds().BoxExtent;
+        MeshYaw=E.X>E.Y ? 90.f : 0.f;
+    }
+    HeldMain->SetRelativeRotation(FRotator(0,MeshYaw,0));
+    HeldDetail->SetRelativeRotation(FRotator(0,MeshYaw,0));
+    HeldMain->SetVisibility(EquipAlpha>0.f && HeldMain->GetStaticMesh()!=nullptr);
+    HeldDetail->SetVisibility(EquipAlpha>0.f && HeldDetail->GetStaticMesh()!=nullptr);
+    return bImpact;
+}

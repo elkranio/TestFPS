@@ -3,6 +3,7 @@
 #include "NativeHutInteraction.h"
 #include "NativeShade.h"
 #include "NativePickup.h"
+#include "NativeStove.h"
 #include "NativeShadeDialogue.h"
 #include "NativeShardGameState.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -85,6 +86,7 @@ void ANativeFPSPlayerController::SetupInputComponent()
     Input->BindAction(MakeAction(EKeys::Five, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::Slot5);
     Input->BindAction(MakeAction(EKeys::Six, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::Slot6);
     Input->BindAction(MakeAction(EKeys::G, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::DropEquipped);
+    Input->BindAction(MakeAction(EKeys::LeftMouseButton, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::UseEquipped);
     Subsystem->AddMappingContext(MappingContext, 0);
     UE_LOG(LogTemp, Display, TEXT("NativeFPS: runtime input mapping ready"));
 }
@@ -192,12 +194,18 @@ void ANativeFPSPlayerController::PlayerTick(float DeltaTime)
         }
     }
     UpdateFocus();
+    if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
+    {
+        if (bTraversalLocked) ControlledCharacter->ClearHeldItemView();
+        else if (ControlledCharacter->UpdateHeldItemView(GetEquippedItem(),DeltaTime)) TraceAxeImpact();
+    }
 }
 
 void ANativeFPSPlayerController::UpdateFocus()
 {
     ANativeInteractable* NewFocus = nullptr;
     ANativeShade* NewShade = nullptr;
+    FocusedFirebox.Reset();
     const auto* ControlledPawn = Cast<ANativeFPSCharacter>(GetPawn());
     if (!bTraversalLocked && IsValid(ControlledPawn) && GetWorld())
     {
@@ -207,6 +215,8 @@ void ANativeFPSPlayerController::UpdateFocus()
         FCollisionQueryParams Params(SCENE_QUERY_STAT(FPSInteraction),false,ControlledPawn);
         if (GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+View.Vector()*InteractionRange,ECC_Visibility,Params))
         {
+            if (auto* Stove = Cast<ANativeStove>(Hit.GetActor()))
+                if (Stove->IsItemUseTarget(Hit.GetComponent())) FocusedFirebox = Stove;
             NewShade = Cast<ANativeShade>(Hit.GetActor());
             if (NewShade)
             {
@@ -248,6 +258,8 @@ void ANativeFPSPlayerController::UseFocused()
 void ANativeFPSPlayerController::SetTraversalLocked(bool bLocked)
 {
     bTraversalLocked = bLocked;
+    if (bLocked)
+        if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) ControlledCharacter->ClearHeldItemView();
     UpdateFocus();
 }
 
@@ -262,6 +274,9 @@ FString ANativeFPSPlayerController::GetInteractionPrompt() const
     if (GetWorld() && GetWorld()->GetTimeSeconds()<NoticeUntil) return InteractionNotice;
     if (bTraversalLocked) return TEXT("");
     if (FocusedShade.IsValid()) return TEXT("[E] Talk to the Shade");
+    if (const ANativePickup* Item = GetEquippedItem())
+        if (Item->ItemKind == EShardItem::Matches && FocusedFirebox.IsValid() && FocusedFirebox->IsFireboxOpen())
+            return TEXT("[LMB] Use matches  /  [E] Close stove");
     return FocusedActor.IsValid() ? FocusedActor->GetPrompt(Cast<ANativeFPSCharacter>(GetPawn())) : FString();
 }
 
@@ -353,6 +368,43 @@ void ANativeFPSPlayerController::DropEquipped()
     }
     Inventory[EquippedSlot].Reset();
     EquippedSlot = INDEX_NONE;
+    if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) ControlledCharacter->ClearHeldItemView();
     ShowInteractionNotice(FString::Printf(TEXT("Dropped %s"),*Item->GetItemName()));
     UpdateFocus();
+}
+
+ANativePickup* ANativeFPSPlayerController::GetEquippedItem() const
+{
+    ANativePickup* Item = Inventory.IsValidIndex(EquippedSlot) ? Inventory[EquippedSlot].Get() : nullptr;
+    return IsValid(Item) && Item->IsStored() ? Item : nullptr;
+}
+
+void ANativeFPSPlayerController::UseEquipped()
+{
+    if (bTraversalLocked || !GetWorld()) return;
+    ANativePickup* Item = GetEquippedItem();
+    auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn());
+    if (!IsValid(Item) || !IsValid(ControlledCharacter) || !ControlledCharacter->IsHeldItemReady(Item)) return;
+    if (Item->ItemKind == EShardItem::Axe)
+    {
+        ControlledCharacter->StartAxeSwing(Item);
+    }
+    else if (Item->ItemKind == EShardItem::Matches)
+    {
+        UpdateFocus(); // current camera trace, not last frame's target
+        if (ANativeStove* Stove = FocusedFirebox.Get()) Stove->TryUseMatches(this);
+    }
+}
+
+void ANativeFPSPlayerController::TraceAxeImpact()
+{
+    const ANativePickup* Item = GetEquippedItem();
+    if (bTraversalLocked || !Item || Item->ItemKind != EShardItem::Axe || !GetWorld() || !GetPawn()) return;
+    FVector Eye; FRotator View;
+    GetPlayerViewPoint(Eye,View);
+    FHitResult Hit;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(AxeImpact),false,GetPawn());
+    const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+View.Vector()*180.f,ECC_Visibility,Params);
+    // UE-04 will route this impact into tree gameplay. No damage or fake wood yet.
+    UE_LOG(LogTemp, Display, TEXT("[Axe] Impact: %s"), bHit ? *GetNameSafe(Hit.GetActor()) : TEXT("miss"));
 }

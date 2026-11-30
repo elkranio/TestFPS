@@ -6,6 +6,9 @@
 
 class UCameraComponent;
 class USpotLightComponent;
+class USceneComponent;
+class UStaticMeshComponent;
+class ANativePickup;
 
 UCLASS(Config=Game)
 class TESTFPS_API ANativeFPSCharacter : public ACharacter
@@ -16,6 +19,11 @@ public:
     ANativeFPSCharacter();
     void SetSprinting(bool bSprinting);
     void ToggleFlashlight();
+    // Visual-only copy of the stored item; returns true once at axe impact.
+    bool UpdateHeldItemView(ANativePickup* Desired, float DeltaSeconds);
+    bool IsHeldItemReady(const ANativePickup* Item) const;
+    void StartAxeSwing(const ANativePickup* Item);
+    void ClearHeldItemView();
 
 protected:
     virtual void BeginPlay() override;
@@ -23,6 +31,19 @@ protected:
 private:
     UPROPERTY(VisibleAnywhere, Category="Camera")
     TObjectPtr<UCameraComponent> FirstPersonCamera;
+
+    UPROPERTY(VisibleAnywhere, Category="Held Item")
+    TObjectPtr<USceneComponent> HeldItemRoot;
+    UPROPERTY(VisibleAnywhere, Category="Held Item")
+    TObjectPtr<UStaticMeshComponent> HeldMain;
+    UPROPERTY(VisibleAnywhere, Category="Held Item")
+    TObjectPtr<UStaticMeshComponent> HeldDetail;
+    TWeakObjectPtr<ANativePickup> DisplayedItem;
+    float EquipAlpha = 0.f;
+    float SwingAge = -1.f;
+    float WalkPhase = 0.f;
+    float BobWeight = 0.f;
+    void SetHeldItemMeshes(ANativePickup* Item);
 
     UPROPERTY(VisibleAnywhere, Category="Flashlight")
     TObjectPtr<USpotLightComponent> Flashlight;

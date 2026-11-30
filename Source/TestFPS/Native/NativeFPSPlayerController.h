@@ -7,6 +7,7 @@
 class ANativeInteractable;
 class ANativeShade;
 class ANativePickup;
+class ANativeStove;
 struct FNativeDialogueLine;
 class UInputMappingContext;
 class UInputAction;
@@ -45,6 +46,10 @@ private:
     void Slot5();
     void Slot6();
     void DropEquipped();
+    void UseEquipped();
+    void TraceAxeImpact();
+    ANativePickup* GetEquippedItem() const;
+    TWeakObjectPtr<ANativeStove> FocusedFirebox;
     TWeakObjectPtr<ANativeInteractable> FocusedActor;
     TWeakObjectPtr<ANativeShade> FocusedShade;
     TWeakObjectPtr<ANativeShade> DialogueShade;

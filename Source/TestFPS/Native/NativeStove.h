@@ -5,6 +5,7 @@
 #include "NativeStove.generated.h"
 
 class UBoxComponent;
+class UPrimitiveComponent;
 class USceneComponent;
 class UStaticMeshComponent;
 
@@ -28,6 +29,8 @@ public:
     UPROPERTY(EditAnywhere, Category="Stove", meta=(ClampMin="0.1"))
     float TravelSeconds = .35f;
     bool IsFireboxOpen() const;
+    bool IsItemUseTarget(const UPrimitiveComponent* Component) const;
+    void TryUseMatches(ANativeFPSPlayerController* Player);
     virtual FString GetPrompt(const ANativeFPSCharacter* Pawn) const override;
     virtual void Interact(ANativeFPSPlayerController* Player) override;
     virtual void SetFocused(bool bFocused) override;

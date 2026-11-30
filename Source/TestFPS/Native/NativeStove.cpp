@@ -98,6 +98,18 @@ bool ANativeStove::IsFireboxOpen() const
     return bReady && FMath::IsNearlyEqual(Angle,OpenDegrees,.5f);
 }
 
+bool ANativeStove::IsItemUseTarget(const UPrimitiveComponent* Component) const
+{
+    return bReady && Component && (Component == FireboxTarget.Get() ||
+        (!IsFireboxOpen() && Component == FireDoor.Get()));
+}
+
+void ANativeStove::TryUseMatches(ANativeFPSPlayerController* Player)
+{
+    if (!bReady || !IsValid(Player)) return;
+    Player->ShowInteractionNotice(IsFireboxOpen() ? TEXT("Add firewood first.") : TEXT("Open the stove door first."));
+}
+
 FString ANativeStove::GetPrompt(const ANativeFPSCharacter* Pawn) const
 {
     return !bReady ? FString() : (Goal>0.f ? TEXT("[E] Close stove") : TEXT("[E] Open stove"));
