@@ -88,6 +88,11 @@ void ANativeFPSPlayerController::SetupInputComponent()
     Input->BindAction(CrouchAction,ETriggerEvent::Completed,this,&ANativeFPSPlayerController::StopCrouch);
     Input->BindAction(CrouchAction,ETriggerEvent::Canceled,this,&ANativeFPSPlayerController::StopCrouch);
 
+    UInputAction* AimAction = MakeAction(EKeys::RightMouseButton,EInputActionValueType::Boolean);
+    Input->BindAction(AimAction,ETriggerEvent::Started,this,&ANativeFPSPlayerController::StartAim);
+    Input->BindAction(AimAction,ETriggerEvent::Completed,this,&ANativeFPSPlayerController::StopAim);
+    Input->BindAction(AimAction,ETriggerEvent::Canceled,this,&ANativeFPSPlayerController::StopAim);
+
     UInputAction* Jump = MakeAction(EKeys::SpaceBar, EInputActionValueType::Boolean);
     Input->BindAction(Jump, ETriggerEvent::Started, this, &ANativeFPSPlayerController::StartJump);
     Input->BindAction(Jump, ETriggerEvent::Completed, this, &ANativeFPSPlayerController::StopJump);
@@ -158,10 +163,12 @@ void ANativeFPSPlayerController::Look(const FInputActionValue& Value)
         return;
     }
     const FVector2D Delta = Value.Get<FVector2D>();
+    const auto* ControlledPawn = Cast<ANativeFPSCharacter>(GetPawn());
+    const float Sensitivity = MouseSensitivity*(ControlledPawn ? ControlledPawn->GetAimSensitivityScale() : 1.f);
     FRotator Rotation = GetControlRotation();
-    Rotation.Yaw = FRotator::NormalizeAxis(Rotation.Yaw + Delta.X * MouseSensitivity);
+    Rotation.Yaw = FRotator::NormalizeAxis(Rotation.Yaw + Delta.X * Sensitivity);
     const float PitchSign = bInvertMouseY ? -1.0f : 1.0f;
-    Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Rotation.Pitch) + Delta.Y * MouseSensitivity * PitchSign, -85.0, 85.0);
+    Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Rotation.Pitch) + Delta.Y * Sensitivity * PitchSign, -85.0, 85.0);
     Rotation.Roll = 0.0f;
     SetControlRotation(Rotation);
 }
@@ -177,10 +184,30 @@ void ANativeFPSPlayerController::StopCrouch()
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) ControlledCharacter->SetCombatCrouch(false);
 }
 
+bool ANativeFPSPlayerController::IsAimRequested() const
+{
+    const ANativePickup* Item = GetEquippedItem();
+    return bAimHeld && !bTraversalLocked && IsValid(GetPawn()) && GetWorld() &&
+        GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening")) && Item && Item->ItemKind==EShardItem::Pistol;
+}
+
+void ANativeFPSPlayerController::StartAim()
+{
+    if (bTraversalLocked || !GetWorld() || !GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening"))) return;
+    bAimHeld = true;
+    if (IsAimRequested()) StopSprint();
+}
+
+void ANativeFPSPlayerController::StopAim()
+{
+    bAimHeld = false;
+}
+
 void ANativeFPSPlayerController::StartSprint()
 {
     if (bTraversalLocked) return;
-    if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) { ControlledCharacter->SetSprinting(true); }
+    if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
+        ControlledCharacter->SetSprinting(!IsAimRequested());
 }
 
 void ANativeFPSPlayerController::StopSprint()
@@ -235,6 +262,9 @@ void ANativeFPSPlayerController::PlayerTick(float DeltaTime)
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
     {
         ControlledCharacter->UpdateCrouchCamera(DeltaTime);
+        const bool bAimRequested = IsAimRequested();
+        if (bAimRequested) ControlledCharacter->SetSprinting(false);
+        ControlledCharacter->UpdateCombatAim(bAimRequested && ControlledCharacter->IsHeldItemReady(GetEquippedItem()),DeltaTime);
         if (bTraversalLocked) ControlledCharacter->ClearHeldItemView();
         else if (ControlledCharacter->UpdateHeldItemView(GetEquippedItem(),DeltaTime)) TraceAxeImpact();
     }
@@ -302,6 +332,7 @@ void ANativeFPSPlayerController::UseFocused()
 void ANativeFPSPlayerController::SetTraversalLocked(bool bLocked)
 {
     bTraversalLocked = bLocked;
+    if (bLocked) bAimHeld = false;
     if (bLocked)
         if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) ControlledCharacter->ClearHeldItemView();
     UpdateFocus();

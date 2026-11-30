@@ -22,6 +22,12 @@ public:
     void ToggleFlashlight();
     void SetCombatCrouch(bool bRequested);
     void UpdateCrouchCamera(float DeltaSeconds);
+    void UpdateCombatAim(bool bRequested, float DeltaSeconds);
+    float GetAimAlpha() const { return AimProgress*AimProgress*(3.f-2.f*AimProgress); }
+    float GetAimSensitivityScale() const
+    {
+        return FMath::Lerp(1.f,FMath::Clamp(AimSensitivityMultiplier,.1f,1.f),GetAimAlpha());
+    }
     // Visual-only copy of the stored item; returns true once at axe impact.
     bool UpdateHeldItemView(ANativePickup* Desired, float DeltaSeconds);
     bool IsHeldItemReady(const ANativePickup* Item) const;
@@ -86,4 +92,12 @@ private:
 
     UPROPERTY(Config, EditDefaultsOnly, Category="Camera")
     float FieldOfView = 90.0f;
+
+    UPROPERTY(Config, EditDefaultsOnly, Category="Camera|Aim", meta=(ClampMin="35", ClampMax="120"))
+    float AimFieldOfView = 70.f;
+    UPROPERTY(Config, EditDefaultsOnly, Category="Camera|Aim", meta=(ClampMin="0.05"))
+    float AimTransitionSeconds = .18f;
+    UPROPERTY(Config, EditDefaultsOnly, Category="Camera|Aim", meta=(ClampMin="0.1", ClampMax="1"))
+    float AimSensitivityMultiplier = .75f;
+    float AimProgress = 0.f;
 };

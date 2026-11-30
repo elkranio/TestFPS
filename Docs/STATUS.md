@@ -2,11 +2,13 @@
 
 ## Handoff
 
-- Last user-confirmed green: `4fe4a08` (`master`), UE-07B crouch and training dummies accepted. Shard escape loop complete, accepted and unchanged.
-- Current delivered atom: **UE-08A — Enemy health and death**. Existing humanoids now take damage by struck component, report hit/HP, fall and lose collision when killed. Pending local build/play acceptance.
-- Next: UE-08B enemy locomotion and AI; then player HP and enemy attacks. Test directly in `/Game/Awakening/Lvl_Awakening`.
+- Last committed green baseline: `74bb236` (`master`), UE-08A enemy health/death delivered and pushed; proceed with agreed ADS pass. Shard escape loop complete, accepted and unchanged.
+- Current delivered atom: **UE-08A.1 — Arcade aim**. Hold RMB in Awakening: blended FOV, centered weapon pose, reduced spread/sensitivity, no sprint. Pending local build/play acceptance.
+- Next: UE-08A.2 fictional rifle and shared firearm logic (automatic hold-to-fire, separate weapon tuning and pose); then UE-08B enemy locomotion/AI and UE-08C enemy attacks/player health. Test directly in `/Game/Awakening/Lvl_Awakening`.
 
-## UE-08 — Combat enemies
+## UE-08 — Combat enemies and weapons
+
+- UE-08A.1: Awakening-only hold RMB aim with equipped and fully drawn pistol; .18 s reversible smoothstep from hip FOV to min(70, hip FOV), mouse sensitivity to .75, viewmodel shifts toward center/up (not iron sights), walk bob to .45. Sprint is suppressed while aim is requested; crouch combines independently. Releasing/canceling RMB, holstering or dropping returns to hip; traversal lock clears aim request. `AimFieldOfView`, `AimTransitionSeconds`, `AimSensitivityMultiplier` are native character config defaults; `Starting_Pistol.AimSpreadMultiplier` editable in Details (.5). The same eased aim alpha scales actual shot cone and HUD; crouch scales accumulated penalty only, aim scales entire resulting cone. Max standing hip 4 deg, standing aim 2 deg, crouch hip 2.075 deg, crouch aim 1.0375 deg; no reset of penalty/cooldown on aim toggle. Recoil and damage unchanged. No new files/assets/map changes. Build only. Test RMB hold/release, rapid reversal, Shift+RMB, Ctrl+RMB, holster/drop while aiming, shooting and ring under all stances, Shard unaffected. UE not executed by assistant.
 
 - UE-08A extends existing `NativeTrainingDummy.*` actors without map or asset regeneration. Default 100 HP; pistol Damage 25; Head/Visor x2, arm/leg and side joints x0.6, other parts x1. Editable MaxHealth, multipliers, bInvulnerable and DeathSeconds. `NativeFPSPistol.cpp` passes actual shot damage and component hit, uses the existing interaction notice for temporary hit zone/damage/remaining HP or Eliminated. Existing red flash and upper-body reaction retained. Lethal hit disables all collisions once, plays a .55 s procedural backward fall, turns visor dark, leaves a visual corpse. No ragdoll, environment-aware death collision, respawn or enemy AI yet; restart PIE resets all. Build only, no asset script. Test two headshots, four body hits, seven limb hits at defaults, mixed hits, misses, no repeat damage or blocking from corpses, and Shard regression. Engine not executed by assistant.
 

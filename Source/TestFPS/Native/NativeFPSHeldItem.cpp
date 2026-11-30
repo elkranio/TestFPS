@@ -87,17 +87,20 @@ bool ANativeFPSCharacter::UpdateHeldItemView(ANativePickup* Desired, float Delta
     // Small, camera-relative meshes avoid a giant world-scale axe filling the view.
     const float FovScale = FMath::Tan(FMath::DegreesToRadians(FirstPersonCamera->FieldOfView*.5f));
     FVector Position = bAxe ? FVector(38,23*FovScale,-24*FovScale) : (bWood ? FVector(40,23*FovScale,-22*FovScale) : (bCrystal ? FVector(38,21*FovScale,-22*FovScale) : FVector(32,19*FovScale,-12*FovScale)));
-    if (bPistol) Position = FVector(38,19*FovScale,-25*FovScale);
+    const float WeaponAim = bPistol ? GetAimAlpha() : 0.f;
+    if (bPistol) Position = FVector(38,FMath::Lerp(19.f,9.f,WeaponAim)*FovScale,
+        FMath::Lerp(-25.f,-20.f,WeaponAim)*FovScale);
     Position.Z -= (1.f-Raise)*30.f;
-    Position.Y += FMath::Cos(WalkPhase)*BobWeight*1.1f;
-    Position.Z += FMath::Sin(WalkPhase)*BobWeight*.75f;
+    const float AimBob = FMath::Lerp(1.f,.45f,WeaponAim);
+    Position.Y += FMath::Cos(WalkPhase)*BobWeight*1.1f*AimBob;
+    Position.Z += FMath::Sin(WalkPhase)*BobWeight*.75f*AimBob;
     FRotator Pose = bAxe ? FRotator(-8,12,-10) : (bWood ? FRotator(12,-18,-10) : (bCrystal ? FRotator(12,0,-12) : FRotator(65,0,-12)));
     if (bPistol)
     {
         PistolShotAge = FMath::Min(10.f,PistolShotAge+DeltaSeconds);
         const float Kick = FMath::Max(0.f,1.f-PistolShotAge/.15f);
         Position.X -= 4.f*Kick*Kick;
-        Pose = FRotator(2.f+14.f*Kick*Kick,-5.f,-3.f);
+        Pose = FRotator(2.f+14.f*Kick*Kick,FMath::Lerp(-5.f,-1.f,WeaponAim),FMath::Lerp(-3.f,0.f,WeaponAim));
     }
     Pose.Roll -= (1.f-Raise)*22.f;
     bool bImpact = false;

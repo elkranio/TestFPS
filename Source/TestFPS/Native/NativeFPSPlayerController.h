@@ -86,6 +86,10 @@ private:
     TWeakObjectPtr<ANativePickup> PistolTuningItem;
     float PistolSpreadPenalty = 0.f;
     double LastPistolShot = -100.0;
+    bool bAimHeld = false;
+    bool IsAimRequested() const;
+    void StartAim();
+    void StopAim();
     void TickPistol(float DeltaSeconds);
     void FirePistol(ANativePickup* Item, ANativeFPSCharacter* ControlledPawn);
     void TraceAxeImpact();

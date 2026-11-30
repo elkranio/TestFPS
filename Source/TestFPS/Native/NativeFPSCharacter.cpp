@@ -139,3 +139,15 @@ void ANativeFPSCharacter::UpdateCrouchCamera(float DeltaSeconds)
     Offset.Z = FMath::FInterpTo(static_cast<float>(Offset.Z),Goal,DeltaSeconds,FMath::Max(1.f,CrouchCameraResponse));
     FirstPersonCamera->SetRelativeLocation(Offset);
 }
+
+void ANativeFPSCharacter::UpdateCombatAim(bool bRequested, float DeltaSeconds)
+{
+    if (!GetWorld() || !GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening"))) return;
+    const float Step = FMath::Max(0.f,DeltaSeconds)/FMath::Max(.05f,AimTransitionSeconds);
+    const float Next = FMath::Clamp(AimProgress+(bRequested ? Step : -Step),0.f,1.f);
+    if (Next==AimProgress) return;
+    AimProgress = Next;
+    const float HipFov = FMath::Clamp(FieldOfView,60.f,120.f);
+    const float AimFov = FMath::Clamp(AimFieldOfView,35.f,HipFov);
+    FirstPersonCamera->SetFieldOfView(FMath::Lerp(HipFov,AimFov,GetAimAlpha()));
+}

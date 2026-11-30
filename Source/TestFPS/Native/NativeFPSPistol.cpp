@@ -126,8 +126,11 @@ float ANativeFPSPlayerController::GetPistolSpreadDegrees() const
     if (bTraversalLocked || !Item || Item->ItemKind!=EShardItem::Pistol) return -1.f;
     const auto* ControlledPawn = Cast<ANativeFPSCharacter>(GetPawn());
     const float Factor = ControlledPawn && ControlledPawn->bIsCrouched ? FMath::Clamp(Item->CrouchSpreadMultiplier,0.f,1.f) : 1.f;
-    // Retain the standing penalty accumulator across stance changes; no instant reset exploit.
-    return BaseCone(Item)+FMath::Clamp(PistolSpreadPenalty,0.f,MaxCone(Item)-BaseCone(Item))*Factor;
+    // Stance scales the accumulated penalty; aiming scales the resulting cone.
+    // Neither changes the underlying penalty or cooldown. HUD and shot use this same result.
+    const float Cone = BaseCone(Item)+FMath::Clamp(PistolSpreadPenalty,0.f,MaxCone(Item)-BaseCone(Item))*Factor;
+    const float AimAlpha = ControlledPawn ? ControlledPawn->GetAimAlpha() : 0.f;
+    return Cone*FMath::Lerp(1.f,FMath::Clamp(Item->AimSpreadMultiplier,.1f,1.f),AimAlpha);
 }
 
 void ANativeFPSPlayerController::FirePistol(ANativePickup* Item, ANativeFPSCharacter* ControlledPawn)
