@@ -2,11 +2,13 @@
 
 ## Handoff
 
-- Last committed green baseline: `b3812a4` (`master`), UE-09A quest HUD accepted in packaged Win64 executable; Zen store disabled to fix staging. Both playable scenes complete; no new gameplay mechanics.
-- Current delivered atom: **UE-09B — Crosshair prompt and notice polish**. Pending local visual acceptance.
-- Next: Shard dialogue and safe control hint readability, then limited visual pass (Shade/environment if needed), final packaged smoke test and demo recording.
+- Last committed green baseline: `0da4585` (`master`), UE-09B crosshair prompts accepted and pushed. Both playable scenes complete; no new gameplay mechanics.
+- Current delivered atom: **UE-09C — Shade dialogue UI polish**. Pending local visual acceptance.
+- Next: safe control hint readability if needed, limited Shade/environment polish, final packaged smoke test and demo recording.
 
 ## UE-09 — Final polish and demo
+
+- UE-09C: `NativeFPSHUD.cpp` dialogue presentation only. Dark slate/gold palette matches quest and interaction HUD; measured 22 px speaker, 28 px dialogue, 24 px reply at 1080p, 1040 px logical panel width with horizontal viewport constraint, word wrap by measured width, minimum two body rows, single answer strip with gold 1 keycap. Preserve original dialogue text, keyword emphasis, input/quest/camera logic and HUD suppression. No new assets, build only; test all four briefing lines and reminder, narrow PIE and packaged 1080p. UE not executed by assistant.
 
 - UE-09B: shared `GetInteractionPrompt()` presentation only in `NativeFPSHUD.cpp`; actions use gold keycaps and light text on dark slate, notices retain plain text, measured 24 px logical text height at 1080p, 38 px rows, width constrained to viewport, stove dual actions on separate rows. Panel below reticle/firearm spread ring; cyan focus cross only for action prompts without firearm. Existing prompts, priority and notice lifetime unchanged. Dialogue, safe hint, quest and inventory untouched. Test E/LMB, both stove actions, missing fuel, pickup/drop, narrow window, combat hit notice and packaged EXE. Build only, no new assets. UE not executed by assistant.
 

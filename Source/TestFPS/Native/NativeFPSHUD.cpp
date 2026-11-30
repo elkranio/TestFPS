@@ -510,57 +510,85 @@ void ANativeFPSHUD::DrawQuest()
 
 void ANativeFPSHUD::DrawDialogue(const FNativeDialogueLine& Line)
 {
-    if (!Canvas || !GEngine) return;
+    if (!Canvas || !GEngine || Canvas->ClipX<=0.f || Canvas->ClipY<=0.f) return;
     UFont* Font = GEngine->GetMediumFont();
-    UFont* Small = GEngine->GetSmallFont();
-    if (!Font || !Small) return;
-    const float Scale = FMath::Clamp(Canvas->ClipY/1080.f,.55f,2.f);
-    const float Width = FMath::Min(900.f*Scale,Canvas->ClipX*.88f);
-    const float Padding = 24.f*Scale;
-    const float TextWidth = Width-2.f*Padding;
+    if (!Font) return;
+    // Match the quest/prompt palette and measure the actual engine font height.
+    // Keep a safe horizontal margin even in a narrow PIE window.
+    const float S = FMath::Min(FMath::Clamp(Canvas->ClipY/1080.f,.5f,2.f),Canvas->ClipX/1180.f);
+    const float Width = 1040.f*S;
     const float Left = (Canvas->ClipX-Width)*.5f;
+    const float Padding = 28.f*S;
+    const float TextWidth = Width-2.f*Padding;
     const FLinearColor Gold(.95f,.77f,.40f,1.f);
-    const FLinearColor White(.95f,.97f,.93f,1.f);
-    const FLinearColor Muted(.66f,.75f,.70f,1.f);
-    const FLinearColor Background(.025f,.047f,.044f,.94f);
-    struct FWord { FString Text; float X; int32 Row; bool bGold; };
+    const FLinearColor White(.96f,.97f,.99f,1.f);
+    const FLinearColor Background(.018f,.026f,.041f,.96f);
+    const FLinearColor ReplyBackground(.055f,.075f,.105f,1.f);
+    const FLinearColor Rule(.18f,.23f,.29f,1.f);
+    float DummyW=0.f,FontH=0.f;
+    GetTextSize(TEXT("Ag"),DummyW,FontH,Font,1.f);
+    const float Unit = S/FMath::Max(1.f,FontH);
+    const float SpeakerScale = 22.f*Unit;
+    const float BodyScale = 28.f*Unit;
+    const float ReplyScale = 24.f*Unit;
+    const float KeyScale = 22.f*Unit;
+
+    // Preserve the authored **keyword** emphasis while wrapping by measured width.
+    struct FWord { FString Text; float X; int32 Row; bool bGold; float Scale; };
     TArray<FString> Tokens;
     FString(Line.Text).ParseIntoArrayWS(Tokens);
     TArray<FWord> Words;
-    float SpaceW=0.f, FontH=0.f;
-    GetTextSize(TEXT(" "),SpaceW,FontH,Font,Scale);
-    float DummyW=0.f;
-    GetTextSize(TEXT("Ag"),DummyW,FontH,Font,Scale);
-    const float LineH = FontH+5.f*Scale;
+    float SpaceW=0.f,UnusedH=0.f;
+    GetTextSize(TEXT(" "),SpaceW,UnusedH,Font,BodyScale);
+    SpaceW = FMath::Max(SpaceW,6.f*S);
     int32 Row = 0;
     float Cursor = 0.f;
     for (const FString& Token : Tokens)
     {
         const bool bGold = Token.Contains(TEXT("**"));
         const FString Word = Token.Replace(TEXT("**"),TEXT(""));
+        if (Word.IsEmpty()) continue;
         float W=0.f,H=0.f;
-        GetTextSize(Word,W,H,Font,Scale);
+        GetTextSize(Word,W,H,Font,BodyScale);
+        const float WordScale = W>TextWidth ? BodyScale*TextWidth/W : BodyScale;
+        W = FMath::Min(W,TextWidth);
         if (Cursor>0.f && Cursor+W>TextWidth) { ++Row; Cursor=0.f; }
-        Words.Add({Word,Cursor,Row,bGold});
+        Words.Add({Word,Cursor,Row,bGold,WordScale});
         Cursor += W+SpaceW;
     }
-    float HeaderW=0.f, HeaderH=0.f, ReplyW=0.f, ReplyH=0.f;
-    GetTextSize(TEXT("THE SHADE"),HeaderW,HeaderH,Small,Scale);
-    const FString Reply = FString::Printf(TEXT("[1] %s"),Line.Reply);
-    // Fit the short reply at narrow viewport sizes as well.
-    GetTextSize(Reply,ReplyW,ReplyH,Font,Scale);
-    const float ReplyScale = ReplyW>TextWidth ? Scale*TextWidth/ReplyW : Scale;
-    const float Height = Padding*2.f+HeaderH+14.f*Scale+(Row+1)*LineH+18.f*Scale+ReplyH+16.f*Scale;
-    const float Top = Canvas->ClipY-40.f*Scale-Height;
+    const float LineH = 39.f*S;
+    const float BodyHeight = FMath::Max(2,Row+1)*LineH;
+    const float ReplyHeight = 54.f*S;
+    const float Height = Padding*2.f+22.f*S+14.f*S+BodyHeight+14.f*S+ReplyHeight;
+    const float Top = Canvas->ClipY-36.f*S-Height;
+    const float X = Left+Padding;
+    const float BodyY = Top+Padding+36.f*S;
+    const float ReplyY = BodyY+BodyHeight+14.f*S;
+
+    DrawRect(FLinearColor(0.f,0.f,0.f,.32f),Left+4.f*S,Top+5.f*S,Width,Height);
     DrawRect(Background,Left,Top,Width,Height);
-    DrawRect(Gold,Left,Top,3.f*Scale,Height);
-    DrawText(TEXT("THE SHADE"),Gold,Left+Padding,Top+Padding,Small,Scale);
-    const float BodyY = Top+Padding+HeaderH+14.f*Scale;
+    DrawRect(Gold,Left,Top,3.f*S,Height);
+    DrawText(TEXT("THE SHADE"),Gold,X,Top+Padding,Font,SpeakerScale);
     for (const FWord& Word : Words)
-        DrawText(Word.Text,Word.bGold?Gold:White,Left+Padding+Word.X,BodyY+Word.Row*LineH,Font,Scale);
-    const float ReplyY = BodyY+(Row+1)*LineH+18.f*Scale;
-    DrawLine(Left+Padding,ReplyY-8.f*Scale,Left+Width-Padding,ReplyY-8.f*Scale,Muted,Scale);
-    DrawText(Reply,Gold,Left+Padding,ReplyY,Font,ReplyScale);
+        DrawText(Word.Text,Word.bGold?Gold:White,X+Word.X,BodyY+Word.Row*LineH,Font,Word.Scale);
+
+    // One clearly actionable answer, with a keycap matching interaction prompts.
+    DrawRect(Rule,X,ReplyY-8.f*S,TextWidth,1.f*S);
+    DrawRect(ReplyBackground,X,ReplyY,TextWidth,ReplyHeight);
+    const float KeySize = 34.f*S;
+    const float KeyX = X+10.f*S, KeyY = ReplyY+(ReplyHeight-KeySize)*.5f;
+    DrawRect(Gold,KeyX,KeyY,KeySize,KeySize);
+    float KW=0.f,KH=0.f;
+    GetTextSize(TEXT("1"),KW,KH,Font,KeyScale);
+    DrawText(TEXT("1"),Background,KeyX+(KeySize-KW)*.5f,KeyY+(KeySize-KH)*.5f,Font,KeyScale);
+    const FString Reply(Line.Reply);
+    const float ReplyX = KeyX+KeySize+14.f*S;
+    const float Available = X+TextWidth-12.f*S-ReplyX;
+    float RW=0.f,RH=0.f;
+    GetTextSize(Reply,RW,RH,Font,ReplyScale);
+    const float FittedScale = RW>Available ? ReplyScale*Available/RW : ReplyScale;
+    GetTextSize(Reply,RW,RH,Font,FittedScale);
+    DrawText(Reply,White,ReplyX,ReplyY+(ReplyHeight-RH)*.5f,Font,FittedScale);
 }
 
 void ANativeFPSHUD::DrawHotbar()
