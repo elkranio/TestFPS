@@ -1,6 +1,7 @@
 #include "NativeStove.h"
 #include "NativeFPSCharacter.h"
 #include "NativeFPSPlayerController.h"
+#include "NativePickup.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SceneComponent.h"
@@ -30,6 +31,12 @@ ANativeStove::ANativeStove()
     Hinge->SetupAttachment(GetRootComponent());
     FireDoor = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FireDoor"));
     SetupMesh(FireDoor, Hinge);
+    FuelMain = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FuelMain"));
+    SetupMesh(FuelMain, GetRootComponent());
+    FuelMain->SetVisibility(false);
+    FuelDetail = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FuelDetail"));
+    SetupMesh(FuelDetail, GetRootComponent());
+    FuelDetail->SetVisibility(false);
     BodyCollision = CreateDefaultSubobject<UBoxComponent>(TEXT("StoveCollision"));
     BodyCollision->SetupAttachment(GetRootComponent());
     BodyCollision->SetBoxExtent(FVector(76,76,78));
@@ -90,6 +97,16 @@ void ANativeStove::BeginPlay()
     FireboxTarget->SetRelativeLocation(LocalFront*73.0+FVector(0,0,81));
     FireboxTarget->SetBoxExtent(LocalFront.GetAbs()*6.0+Right.GetAbs()*32.0+FVector(0,0,32));
     VisibilityOnly(FireboxTarget);
+    // The lining floor is 56.1 cm above the actor origin. Keep the bundle
+    // behind the front aperture; shared imported item origin is its base.
+    const FVector FuelPosition = LocalFront*39.0 + FVector(0,0,57.0);
+    FuelMain->SetRelativeLocation(FuelPosition);
+    FuelDetail->SetRelativeLocation(FuelPosition);
+    FuelMain->SetRelativeScale3D(FVector(.90));
+    FuelDetail->SetRelativeScale3D(FVector(.90));
+    bHasFirewood = false;
+    FuelMain->SetVisibility(false);
+    FuelDetail->SetVisibility(false);
     bReady = true;
 }
 
@@ -104,10 +121,46 @@ bool ANativeStove::IsItemUseTarget(const UPrimitiveComponent* Component) const
         (!IsFireboxOpen() && Component == FireDoor.Get()));
 }
 
+bool ANativeStove::TryLoadFirewood(const ANativePickup* Item, ANativeFPSPlayerController* Player)
+{
+    if (!bReady || !IsValid(Player) || !IsValid(Item) || !Item->IsStored() ||
+        Item->ItemKind != EShardItem::Firewood) return false;
+    if (!IsFireboxOpen())
+    {
+        Player->ShowInteractionNotice(TEXT("Open the stove door first."));
+        return false;
+    }
+    if (bHasFirewood)
+    {
+        Player->ShowInteractionNotice(TEXT("The stove already has firewood."));
+        return false;
+    }
+    if (!Item->MainMesh || !Item->MainMesh->GetStaticMesh())
+    {
+        Player->ShowInteractionNotice(TEXT("Cannot load firewood."));
+        return false;
+    }
+    auto CopyFuel = [](UStaticMeshComponent* Dest, const UStaticMeshComponent* Source)
+    {
+        Dest->SetStaticMesh(Source ? Source->GetStaticMesh() : nullptr);
+        if (Source)
+            for (int32 I=0; I<Source->GetNumMaterials(); ++I)
+                Dest->SetMaterial(I, Source->GetMaterial(I));
+        Dest->SetVisibility(Dest->GetStaticMesh()!=nullptr);
+    };
+    CopyFuel(FuelMain,Item->MainMesh.Get());
+    CopyFuel(FuelDetail,Item->DetailMesh.Get());
+    bHasFirewood = true;
+    Player->ShowInteractionNotice(TEXT("Firewood loaded."));
+    return true;
+}
+
 void ANativeStove::TryUseMatches(ANativeFPSPlayerController* Player)
 {
     if (!bReady || !IsValid(Player)) return;
-    Player->ShowInteractionNotice(IsFireboxOpen() ? TEXT("Add firewood first.") : TEXT("Open the stove door first."));
+    if (!IsFireboxOpen()) Player->ShowInteractionNotice(TEXT("Open the stove door first."));
+    else if (!bHasFirewood) Player->ShowInteractionNotice(TEXT("Add firewood first."));
+    else Player->ShowInteractionNotice(TEXT("Firewood ready. Ignition not available yet."));
 }
 
 FString ANativeStove::GetPrompt(const ANativeFPSCharacter* Pawn) const

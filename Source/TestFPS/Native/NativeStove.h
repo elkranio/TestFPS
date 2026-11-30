@@ -4,12 +4,13 @@
 #include "NativeHutInteraction.h"
 #include "NativeStove.generated.h"
 
+class ANativePickup;
 class UBoxComponent;
 class UPrimitiveComponent;
 class USceneComponent;
 class UStaticMeshComponent;
 
-// Empty firebox only; fuel, ignition and item use are separate atoms.
+// Door motion is independent of the fuel state. Ignition follows in UE-04C.
 UCLASS(NotBlueprintable, meta=(DisplayName="Hut Stove"))
 class TESTFPS_API ANativeStove : public ANativeInteractable
 {
@@ -30,6 +31,8 @@ public:
     float TravelSeconds = .35f;
     bool IsFireboxOpen() const;
     bool IsItemUseTarget(const UPrimitiveComponent* Component) const;
+    bool HasFirewood() const { return bHasFirewood; }
+    bool TryLoadFirewood(const ANativePickup* Item, ANativeFPSPlayerController* Player);
     void TryUseMatches(ANativeFPSPlayerController* Player);
     virtual FString GetPrompt(const ANativeFPSCharacter* Pawn) const override;
     virtual void Interact(ANativeFPSPlayerController* Player) override;
@@ -38,6 +41,11 @@ protected:
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
 private:
+    UPROPERTY(VisibleAnywhere, Category="Stove|Fuel")
+    TObjectPtr<UStaticMeshComponent> FuelMain;
+    UPROPERTY(VisibleAnywhere, Category="Stove|Fuel")
+    TObjectPtr<UStaticMeshComponent> FuelDetail;
+    bool bHasFirewood = false;
     UPROPERTY(VisibleAnywhere, Category="Stove")
     TObjectPtr<USceneComponent> Hinge;
     UPROPERTY(VisibleAnywhere, Category="Stove")

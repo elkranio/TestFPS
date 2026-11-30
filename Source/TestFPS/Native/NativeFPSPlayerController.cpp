@@ -276,8 +276,13 @@ FString ANativeFPSPlayerController::GetInteractionPrompt() const
     if (bTraversalLocked) return TEXT("");
     if (FocusedShade.IsValid()) return TEXT("[E] Talk to the Shade");
     if (const ANativePickup* Item = GetEquippedItem())
-        if (Item->ItemKind == EShardItem::Matches && FocusedFirebox.IsValid() && FocusedFirebox->IsFireboxOpen())
-            return TEXT("[LMB] Use matches  /  [E] Close stove");
+        if (FocusedFirebox.IsValid() && FocusedFirebox->IsFireboxOpen())
+        {
+            if (Item->ItemKind == EShardItem::Matches)
+                return TEXT("[LMB] Use matches  /  [E] Close stove");
+            if (Item->ItemKind == EShardItem::Firewood)
+                return TEXT("[LMB] Add firewood  /  [E] Close stove");
+        }
     return FocusedActor.IsValid() ? FocusedActor->GetPrompt(Cast<ANativeFPSCharacter>(GetPawn())) : FString();
 }
 
@@ -392,10 +397,22 @@ void ANativeFPSPlayerController::UseEquipped()
     {
         ControlledCharacter->StartAxeSwing(Item);
     }
-    else if (Item->ItemKind == EShardItem::Matches)
+    else if (Item->ItemKind == EShardItem::Matches || Item->ItemKind == EShardItem::Firewood)
     {
         UpdateFocus(); // current camera trace, not last frame's target
-        if (ANativeStove* Stove = FocusedFirebox.Get()) Stove->TryUseMatches(this);
+        if (ANativeStove* Stove = FocusedFirebox.Get())
+        {
+            if (Item->ItemKind == EShardItem::Matches) Stove->TryUseMatches(this);
+            else if (Stove->TryLoadFirewood(Item,this))
+            {
+                // Consume only after the stove accepted the actual stored item.
+                Inventory[EquippedSlot].Reset();
+                EquippedSlot = INDEX_NONE;
+                ControlledCharacter->ClearHeldItemView();
+                Item->Destroy();
+                UpdateFocus();
+            }
+        }
     }
 }
 
