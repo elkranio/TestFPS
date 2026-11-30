@@ -86,6 +86,8 @@ void ANativeTrainingDummy::OnConstruction(const FTransform& Transform)
 void ANativeTrainingDummy::BeginPlay()
 {
     Super::BeginPlay();
+    Health = FMath::Max(1.f,MaxHealth);
+    HitCount = 0;
     ApplyMaterials();
 }
 
@@ -96,19 +98,47 @@ void ANativeTrainingDummy::RestoreHit()
     OriginalHitMaterial = nullptr;
 }
 
-void ANativeTrainingDummy::ReceiveTrainingHit(const FHitResult& Hit)
+FString ANativeTrainingDummy::ReceiveTrainingHit(const FHitResult& Hit, float BaseDamage)
 {
+    if (bDead || Hit.GetActor()!=this) return FString();
+    auto* Component = Cast<UStaticMeshComponent>(Hit.GetComponent());
+    if (!IsValid(Component)) return FString();
+    // Use the actual struck component, not a second approximate capsule test.
+    const FString PartName = Component->GetName();
+    const bool bHead = PartName == TEXT("Head") || PartName == TEXT("Visor");
+    const bool bLimb = PartName.EndsWith(TEXT("_L")) || PartName.EndsWith(TEXT("_R"));
+    const float Multiplier = bHead ? HeadDamageMultiplier : (bLimb ? LimbDamageMultiplier : 1.f);
+    const float Damage = FMath::Max(0.f,BaseDamage)*FMath::Max(0.f,Multiplier);
     RestoreHit();
     ++HitCount;
-    if (auto* Component = Cast<UStaticMeshComponent>(Hit.GetComponent()))
-    {
-        HitPart = Component;
-        OriginalHitMaterial = Component->GetMaterial(0);
-        if (HitMaterial) Component->SetMaterial(0,HitMaterial);
-    }
+    HitPart = Component;
+    OriginalHitMaterial = Component->GetMaterial(0);
+    if (HitMaterial) Component->SetMaterial(0,HitMaterial);
     ReactionAge = 0.f;
+    if (!bInvulnerable) Health = FMath::Max(0.f,Health-Damage);
+    const TCHAR* Zone = bHead ? TEXT("Headshot") : (bLimb ? TEXT("Limb") : TEXT("Body"));
+    UE_LOG(LogTemp,Display,TEXT("[Dummy] %s hit #%d: %s | damage %.1f | HP %.1f/%.1f"),
+        *GetName(),HitCount,*PartName,Damage,Health,MaxHealth);
+    if (Health<=0.f && !bInvulnerable)
+    {
+        BeginDeath();
+        return FString::Printf(TEXT("%s | Eliminated"),Zone);
+    }
     SetActorTickEnabled(true);
-    UE_LOG(LogTemp,Display,TEXT("[Dummy] %s hit #%d: %s"),*GetName(),HitCount,*GetNameSafe(Hit.GetComponent()));
+    return FString::Printf(TEXT("%s | %.0f damage | %.0f HP"),Zone,Damage,Health);
+}
+
+void ANativeTrainingDummy::BeginDeath()
+{
+    if (bDead) return;
+    bDead = true;
+    DeathAge = 0.f;
+    DeathStartLocation = GetActorLocation();
+    DeathStartRotation = GetActorQuat();
+    // Disable all body hit zones and the pawn blocker at once. Corpses are visual only.
+    SetActorEnableCollision(false);
+    SetActorTickEnabled(true);
+    UE_LOG(LogTemp,Display,TEXT("[Dummy] %s eliminated after %d hits"),*GetName(),HitCount);
 }
 
 void ANativeTrainingDummy::Tick(float DeltaSeconds)
@@ -116,6 +146,25 @@ void ANativeTrainingDummy::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     ReactionAge += DeltaSeconds;
     const float T = FMath::Clamp(ReactionAge/FMath::Max(.05f,ReactionSeconds),0.f,1.f);
+    if (bDead)
+    {
+        DeathAge += DeltaSeconds;
+        const float Fall = FMath::Clamp(DeathAge/FMath::Max(.1f,DeathSeconds),0.f,1.f);
+        // Accelerate into a backwards fall; lift the root slightly as the torso reaches the floor.
+        const float Angle = 90.f*Fall*Fall;
+        SetActorRotation(DeathStartRotation*FRotator(Angle,0,0).Quaternion());
+        SetActorLocation(DeathStartLocation+FVector(0,0,22.f*Fall*Fall));
+        UpperPivot->SetRelativeRotation(FRotator(-7.f*FMath::Sin(PI*T),0,0));
+        if (T>=1.f && HitPart.IsValid()) RestoreHit();
+        if (Fall>=1.f)
+        {
+            RestoreHit();
+            UpperPivot->SetRelativeRotation(FRotator::ZeroRotator);
+            if (JointMaterial) for (const auto& Part : VisorParts) if (Part) Part->SetMaterial(0,JointMaterial.Get());
+            SetActorTickEnabled(false);
+        }
+        return;
+    }
     UpperPivot->SetRelativeRotation(FRotator(-7.f*FMath::Sin(PI*T),0,0));
     if (T>=1.f)
     {

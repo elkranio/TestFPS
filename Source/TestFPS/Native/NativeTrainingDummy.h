@@ -8,14 +8,27 @@ class USceneComponent;
 class UStaticMeshComponent;
 class UMaterialInterface;
 
-// Stationary, indestructible humanoid target for the Awakening range.
+// Stationary humanoid enemy; segmented mesh hit zones and procedural death.
 UCLASS(NotBlueprintable, meta=(DisplayName="Humanoid Training Dummy"))
 class TESTFPS_API ANativeTrainingDummy : public AActor
 {
     GENERATED_BODY()
 public:
     ANativeTrainingDummy();
-    void ReceiveTrainingHit(const FHitResult& Hit);
+    FString ReceiveTrainingHit(const FHitResult& Hit, float BaseDamage);
+    bool IsDead() const { return bDead; }
+    UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="1"))
+    float MaxHealth = 100.f;
+    UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="0"))
+    float HeadDamageMultiplier = 2.f;
+    UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="0"))
+    float LimbDamageMultiplier = .6f;
+    UPROPERTY(EditAnywhere, Category="Combat")
+    bool bInvulnerable = false;
+    UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="0.1"))
+    float DeathSeconds = .55f;
+    UPROPERTY(VisibleInstanceOnly, Category="Combat")
+    float Health = 100.f;
     UPROPERTY(EditAnywhere, Category="Training")
     TObjectPtr<UMaterialInterface> ArmorMaterial;
     UPROPERTY(EditAnywhere, Category="Training")
@@ -45,6 +58,11 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInterface> OriginalHitMaterial;
     float ReactionAge = 0.f;
+    bool bDead = false;
+    float DeathAge = 0.f;
+    FVector DeathStartLocation = FVector::ZeroVector;
+    FQuat DeathStartRotation = FQuat::Identity;
+    void BeginDeath();
     void RestoreHit();
     void ApplyMaterials();
 };

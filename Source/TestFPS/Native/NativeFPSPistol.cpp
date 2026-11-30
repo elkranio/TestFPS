@@ -156,7 +156,8 @@ void ANativeFPSPlayerController::FirePistol(ANativePickup* Item, ANativeFPSChara
     if (bHit)
         if (auto* Dummy = Cast<ANativeTrainingDummy>(Hit.GetActor()))
         {
-            Dummy->ReceiveTrainingHit(Hit);
+            const FString Feedback = Dummy->ReceiveTrainingHit(Hit,Item->Damage);
+            if (!Feedback.IsEmpty()) ShowInteractionNotice(Feedback);
             return; // moving target gets a local reaction, not a floating wall mark
         }
     if (!bHit || !Item->PistolImpactMesh) return;
