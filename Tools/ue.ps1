@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard')]
+    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut')]
     [string]$Action = 'info',
     [string]$Map = ''
 )
@@ -87,6 +87,47 @@ switch ($Action) {
     }
     'game' {
         Start-Process -FilePath $editor -ArgumentList (('"{0}"' -f $project) + $mapArg + ' -game -log') -WorkingDirectory (Split-Path -Parent $project)
+    }
+    'hut' {
+        if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {
+            throw 'Close Unreal Editor before importing Hut V1.'
+        }
+        $projectDir = Split-Path -Parent $project
+        $out = Join-Path $projectDir 'Saved\Automation\HutV1'
+        $blender = $env:BLENDER_EXE
+        if (-not $blender) {
+            $command = Get-Command blender.exe -ErrorAction SilentlyContinue
+            if ($command) { $blender = $command.Source }
+        }
+        if (-not $blender) {
+            $roots = @((Join-Path $env:ProgramFiles 'Blender Foundation'), (Join-Path $env:LOCALAPPDATA 'Programs\Blender Foundation'))
+            foreach ($root in $roots) {
+                if (Test-Path -LiteralPath $root) {
+                    $found = Get-ChildItem -LiteralPath $root -Filter blender.exe -Recurse -File | Sort-Object FullName -Descending | Select-Object -First 1
+                    if ($found) { $blender = $found.FullName; break }
+                }
+            }
+        }
+        if (-not $blender -or -not (Test-Path -LiteralPath $blender -PathType Leaf)) {
+            throw 'Blender not found. Set BLENDER_EXE to the full path of blender.exe.'
+        }
+        $blenderMarker = Join-Path $out 'blender.ok'
+        $ueMarker = Join-Path $out 'unreal.ok'
+        foreach ($marker in @($blenderMarker, $ueMarker)) {
+            if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+        }
+        $modelScript = Join-Path $PSScriptRoot 'Blender\build_hut.py'
+        Write-Host "Blender: $blender"
+        & $blender --background --factory-startup --python-exit-code 1 --python $modelScript
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $blenderMarker)) { throw 'Blender Hut V1 generation failed.' }
+        $cmdEditor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+        $script = Join-Path $PSScriptRoot 'Editor\import_hut.py'
+        $editorArgs = '"{0}" -ExecutePythonScript="{1}" -unattended -nosplash -NoSound -stdout -FullStdOutLogOutput' -f $project, $script
+        $process = Start-Process -FilePath $cmdEditor -ArgumentList $editorArgs -WorkingDirectory $projectDir -Wait -PassThru -NoNewWindow
+        if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $ueMarker)) {
+            throw "Hut import failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
+        }
+        Write-Host 'HUT OK: /Game/Shard/Lvl_Shard'
     }
     { $_ -in @('sandbox', 'shard') } {
         if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {
