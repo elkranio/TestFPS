@@ -1,0 +1,44 @@
+#include "NativeFPSCharacter.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+ANativeFPSCharacter::ANativeFPSCharacter()
+{
+    GetCapsuleComponent()->InitCapsuleSize(34.0f, 96.0f);
+    bUseControllerRotationPitch = false;
+    bUseControllerRotationYaw = true;
+    bUseControllerRotationRoll = false;
+
+    FirstPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
+    FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
+    FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
+    FirstPersonCamera->bUsePawnControlRotation = true;
+
+    UCharacterMovementComponent* Movement = GetCharacterMovement();
+    Movement->bOrientRotationToMovement = false;
+    Movement->bUseControllerDesiredRotation = false;
+    Movement->AirControl = 0.35f;
+    Movement->MaxStepHeight = 35.0f;
+}
+
+void ANativeFPSCharacter::BeginPlay()
+{
+    Super::BeginPlay();
+    SetSprinting(false);
+    UE_LOG(LogTemp, Display, TEXT("NativeFPS: pawn ready (walk=%.0f sprint=%.0f cm/s)"), WalkSpeed, SprintSpeed);
+    GetCharacterMovement()->JumpZVelocity = FMath::Max(0.0f, JumpSpeed);
+    FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, FMath::Clamp(EyeHeight, -80.0f, 90.0f)));
+    FirstPersonCamera->SetFieldOfView(FMath::Clamp(FieldOfView, 60.0f, 120.0f));
+}
+
+void ANativeFPSCharacter::SetSprinting(bool bSprinting)
+{
+    const float Speed = bSprinting ? SprintSpeed : WalkSpeed;
+    const float NewSpeed = FMath::Max(0.0f, Speed);
+    if (!FMath::IsNearlyEqual(GetCharacterMovement()->MaxWalkSpeed, NewSpeed))
+    {
+        GetCharacterMovement()->MaxWalkSpeed = NewSpeed;
+        UE_LOG(LogTemp, Display, TEXT("NativeFPS: MaxWalkSpeed=%.0f cm/s"), NewSpeed);
+    }
+}
