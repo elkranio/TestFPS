@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove', 'items', 'tree', 'stove-fx', 'night', 'safe')]
+    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions', 'shade', 'stove', 'items', 'tree', 'stove-fx', 'night', 'safe', 'ritual')]
     [string]$Action = 'info',
     [string]$Map = ''
 )
@@ -160,6 +160,22 @@ switch ($Action) {
             throw "Night installation failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
         }
         Write-Host 'NIGHT OK: /Game/Shard/Lvl_Shard'
+    }
+    'ritual' {
+        if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {
+            throw 'Close Unreal Editor before installing ritual.'
+        }
+        $projectDir = Split-Path -Parent $project
+        $cmdEditor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
+        $script = Join-Path $PSScriptRoot 'Editor\setup_ritual.py'
+        $marker = Join-Path $projectDir 'Saved\Automation\RitualV0\unreal.ok'
+        if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+        $editorArgs = '"{0}" -ExecutePythonScript="{1}" -unattended -nosplash -NoSound -stdout -FullStdOutLogOutput' -f $project, $script
+        $process = Start-Process -FilePath $cmdEditor -ArgumentList $editorArgs -WorkingDirectory $projectDir -Wait -PassThru -NoNewWindow
+        if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $marker)) {
+            throw "Ritual installation failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
+        }
+        Write-Host 'RITUAL OK: /Game/Awakening/Lvl_Awakening'
     }
     { $_ -in @('sandbox', 'shard') } {
         if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {

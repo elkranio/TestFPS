@@ -47,7 +47,8 @@ void ANativeStove::UpdateFireFX(float DeltaSeconds)
     // The light is just outside the aperture, so hide it as the leaf closes.
     // Fuel and combustion continue regardless of leaf position.
     const float Aperture = FMath::Clamp(Angle/FMath::Max(1.f,OpenDegrees),0.f,1.f);
-    FireLight->SetIntensity(FireLightLumens*Flicker*Aperture);
+    FireLight->SetIntensity(FireLightLumens*Flicker*Aperture*(bRitualFlame?2.f:1.f));
+    if (bRitualFlame) FireLight->SetLightColor(FLinearColor(.18f,.65f,1.f));
     FireLight->SetVisibility(Aperture>.01f);
     const auto* PC = GetWorld()->GetFirstPlayerController();
     if (!PC) return;
@@ -72,7 +73,7 @@ void ANativeStove::UpdateFireFX(float DeltaSeconds)
         Sprite->SetWorldScale3D(FVector(Width,Height,1));
         if (FlameMIDs[I])
         {
-            FlameMIDs[I]->SetVectorParameterValue(TEXT("Tint"),bCore?FLinearColor(5.f,2.6f,.50f):FLinearColor(4.f,.65f,.055f));
+            FlameMIDs[I]->SetVectorParameterValue(TEXT("Tint"),bRitualFlame ? (bCore?FLinearColor(2.f,6.f,10.f):FLinearColor(.18f,2.f,8.f)) : (bCore?FLinearColor(5.f,2.6f,.50f):FLinearColor(4.f,.65f,.055f)));
             FlameMIDs[I]->SetScalarParameterValue(TEXT("Opacity"),FMath::Sin(PI*T)*.92f);
         }
         Sprite->SetVisibility(Aperture>.01f);
@@ -91,6 +92,6 @@ void ANativeStove::UpdateFireFX(float DeltaSeconds)
         const float Size = .42f+1.05f*T;
         Sprite->SetWorldScale3D(FVector(Size,Size,Size));
         if (SmokeMIDs[I]) SmokeMIDs[I]->SetScalarParameterValue(TEXT("Opacity"),ChimneySmokeOpacity*FMath::Sin(PI*T));
-        Sprite->SetVisibility(ChimneySmokeOpacity>0.f && BurnAge>=(float(I)/SmokePuffs.Num())/ .19f);
+        Sprite->SetVisibility(!bRitualFlame && ChimneySmokeOpacity>0.f && BurnAge>=(float(I)/SmokePuffs.Num())/ .19f);
     }
 }

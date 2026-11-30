@@ -39,6 +39,15 @@ public:
     bool TryLoadFirewood(const ANativePickup* Item, ANativeFPSPlayerController* Player);
     bool IsBurning() const { return bBurning; }
     bool TryUseMatches(ANativeFPSPlayerController* Player);
+    void StartRitualFlame() { bRitualFlame = true; }
+    UPROPERTY(EditAnywhere, Category="Stove|Ritual")
+    TObjectPtr<UStaticMesh> RitualSphere;
+    UPROPERTY(EditAnywhere, Category="Stove|Ritual")
+    TObjectPtr<UMaterialInterface> RitualEnergy;
+    UPROPERTY(EditAnywhere, Category="Stove|Ritual")
+    TObjectPtr<UMaterialInterface> RitualCore;
+    UPROPERTY(EditAnywhere, Category="Stove|Ritual")
+    TObjectPtr<UMaterialInterface> RitualVoid;
     UPROPERTY(EditAnywhere, Category="Stove|Fire FX")
     TObjectPtr<UStaticMesh> FXPlane;
     UPROPERTY(EditAnywhere, Category="Stove|Fire FX")
@@ -64,6 +73,7 @@ private:
     TObjectPtr<UStaticMeshComponent> FuelDetail;
     bool bHasFirewood = false;
     bool bBurning = false;
+    bool bRitualFlame = false;
     UPROPERTY(VisibleAnywhere, Category="Stove|Fire FX")
     TObjectPtr<UPointLightComponent> FireLight;
     UPROPERTY(Transient)

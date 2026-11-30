@@ -10,6 +10,7 @@ class ANativePickup;
 class ANativeStove;
 class ANativeSafe;
 class ACameraActor;
+class UStaticMeshComponent;
 struct FNativeDialogueLine;
 class UInputMappingContext;
 class UInputAction;
@@ -33,6 +34,7 @@ public:
     void BeginSafeFocus(ANativeSafe* Safe);
     bool IsSafeFocusActive() const { return bSafeFocusActive; }
     FString GetSafeFocusHint() const;
+    bool IsRitualActive() const { return bRitualActive; }
 
 protected:
     virtual void PlayerTick(float DeltaTime) override;
@@ -41,6 +43,18 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+    bool BeginRitual(ANativeStove* Stove);
+    void TickRitual(float DeltaTime);
+    bool bRitualActive = false;
+    bool bRitualExterior = false;
+    bool bRitualTravelIssued = false;
+    bool bAwakeningFadeStarted = false;
+    float RitualAge = 0.f;
+    FVector RitualOutlet = FVector::ZeroVector;
+    UPROPERTY(Transient)
+    TObjectPtr<ACameraActor> RitualCamera;
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UStaticMeshComponent>> RitualParts;
     UPROPERTY(Transient)
     TObjectPtr<ACameraActor> SafeCamera;
     TWeakObjectPtr<ANativeSafe> FocusedSafe;

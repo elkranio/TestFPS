@@ -7,6 +7,7 @@
 #include "NativeStove.h"
 #include "NativeSafe.h"
 #include "Camera/CameraActor.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Camera/CameraComponent.h"
 #include "NativeShadeDialogue.h"
 #include "NativeShardGameState.h"
@@ -206,6 +207,12 @@ void ANativeFPSPlayerController::PlayerTick(float DeltaTime)
             }
         }
     }
+    if (GetWorld()->GetMapName().EndsWith(TEXT("Lvl_Awakening")) && !bAwakeningFadeStarted && PlayerCameraManager)
+    {
+        bAwakeningFadeStarted = true;
+        PlayerCameraManager->StartCameraFade(1.f,0.f,1.6f,FLinearColor::White,false,false);
+    }
+    if (bRitualActive) { TickRitual(DeltaTime); return; }
     TickSafeFocus(DeltaTime);
     UpdateFocus();
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
@@ -256,7 +263,7 @@ void ANativeFPSPlayerController::UpdateFocus()
 void ANativeFPSPlayerController::ToggleFlashlight()
 {
     // Also available during automatic ladder traversal, not during conversation.
-    if (IsDialogueActive() || IsSafeFocusActive()) return;
+    if (IsDialogueActive() || IsSafeFocusActive() || IsRitualActive()) return;
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
         ControlledCharacter->ToggleFlashlight();
 }
@@ -300,6 +307,8 @@ FString ANativeFPSPlayerController::GetInteractionPrompt() const
                 return TEXT("[LMB] Use matches  /  [E] Close stove");
             if (Item->ItemKind == EShardItem::Firewood)
                 return TEXT("[LMB] Add firewood  /  [E] Close stove");
+            if (Item->ItemKind == EShardItem::Crystal)
+                return TEXT("[LMB] Cast crystal into the fire  /  [E] Close stove");
         }
     return FocusedActor.IsValid() ? FocusedActor->GetPrompt(Cast<ANativeFPSCharacter>(GetPawn())) : FString();
 }
@@ -416,13 +425,14 @@ void ANativeFPSPlayerController::UseEquipped()
     {
         ControlledCharacter->StartAxeSwing(Item);
     }
-    else if (Item->ItemKind == EShardItem::Matches || Item->ItemKind == EShardItem::Firewood)
+    else if (Item->ItemKind == EShardItem::Matches || Item->ItemKind == EShardItem::Firewood || Item->ItemKind == EShardItem::Crystal)
     {
         UpdateFocus(); // current camera trace, not last frame's target
         if (ANativeStove* Stove = FocusedFirebox.Get())
         {
             const bool bUsed = Item->ItemKind == EShardItem::Matches
-                ? Stove->TryUseMatches(this) : Stove->TryLoadFirewood(Item,this);
+                ? Stove->TryUseMatches(this) : (Item->ItemKind == EShardItem::Firewood
+                    ? Stove->TryLoadFirewood(Item,this) : BeginRitual(Stove));
             if (bUsed)
             {
                 // Consume only after the stove accepted the actual stored item.

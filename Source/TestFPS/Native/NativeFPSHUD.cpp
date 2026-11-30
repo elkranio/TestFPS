@@ -20,6 +20,7 @@ void ANativeFPSHUD::DrawHUD()
     if (!Canvas) { return; }
     if (const auto* Controller = Cast<ANativeFPSPlayerController>(GetOwningPlayerController()))
     {
+        if (Controller->IsRitualActive()) return;
         if (Controller->IsSafeFocusActive())
         {
             const FString Hint = Controller->GetSafeFocusHint();
