@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox')]
+    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard')]
     [string]$Action = 'info',
     [string]$Map = ''
 )
@@ -88,24 +88,32 @@ switch ($Action) {
     'game' {
         Start-Process -FilePath $editor -ArgumentList (('"{0}"' -f $project) + $mapArg + ' -game -log') -WorkingDirectory (Split-Path -Parent $project)
     }
-    'sandbox' {
+    { $_ -in @('sandbox', 'shard') } {
         if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {
             throw 'Close Unreal Editor before generating a map.'
         }
         $projectDir = Split-Path -Parent $project
         $cmdEditor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
-        $script = Join-Path $PSScriptRoot 'Editor\build_sandbox.py'
-        $marker = Join-Path $projectDir 'Saved\Automation\UE00B.ok'
-        $mapFile = Join-Path $projectDir 'Content\Sandbox\Lvl_Sandbox.umap'
+        if ($Action -eq 'shard') {
+            $script = Join-Path $PSScriptRoot 'Editor\build_shard.py'
+            $marker = Join-Path $projectDir 'Saved\Automation\UE01B.ok'
+            $mapFile = Join-Path $projectDir 'Content\Shard\Lvl_Shard.umap'
+            $mapPackage = '/Game/Shard/Lvl_Shard'
+        } else {
+            $script = Join-Path $PSScriptRoot 'Editor\build_sandbox.py'
+            $marker = Join-Path $projectDir 'Saved\Automation\UE00B.ok'
+            $mapFile = Join-Path $projectDir 'Content\Sandbox\Lvl_Sandbox.umap'
+            $mapPackage = '/Game/Sandbox/Lvl_Sandbox'
+        }
         if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
         if (Test-Path -LiteralPath $mapFile) {
-            throw 'Lvl_Sandbox already exists. Refusing to overwrite it.'
+            throw "$mapPackage already exists. Refusing to overwrite it."
         }
         $editorArgs = '"{0}" -ExecutePythonScript="{1}" -unattended -nosplash -NoSound -stdout -FullStdOutLogOutput' -f $project, $script
         $process = Start-Process -FilePath $cmdEditor -ArgumentList $editorArgs -WorkingDirectory $projectDir -Wait -PassThru -NoNewWindow
         if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $marker) -or -not (Test-Path -LiteralPath $mapFile)) {
-            throw "Sandbox generation failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
+            throw "$Action generation failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
         }
-        Write-Host 'SANDBOX OK: /Game/Sandbox/Lvl_Sandbox'
+        Write-Host ("{0} OK: {1}" -f $Action.ToUpperInvariant(), $mapPackage)
     }
 }
