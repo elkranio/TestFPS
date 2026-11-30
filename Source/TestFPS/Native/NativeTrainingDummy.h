@@ -4,11 +4,12 @@
 #include "GameFramework/Actor.h"
 #include "NativeTrainingDummy.generated.h"
 
+class APawn;
 class USceneComponent;
 class UStaticMeshComponent;
 class UMaterialInterface;
 
-// Stationary humanoid enemy; segmented mesh hit zones and procedural death.
+// Humanoid enemy; segmented mesh hit zones, procedural locomotion and death.
 UCLASS(NotBlueprintable, meta=(DisplayName="Humanoid Training Dummy"))
 class TESTFPS_API ANativeTrainingDummy : public AActor
 {
@@ -17,6 +18,18 @@ public:
     ANativeTrainingDummy();
     FString ReceiveTrainingHit(const FHitResult& Hit, float BaseDamage);
     bool IsDead() const { return bDead; }
+    UPROPERTY(EditAnywhere, Category="AI")
+    bool bEnableAI = true;
+    UPROPERTY(EditAnywhere, Category="AI", meta=(ClampMin="0"))
+    float DetectionRange = 2600.f;
+    UPROPERTY(EditAnywhere, Category="AI", meta=(ClampMin="0"))
+    float MoveSpeed = 245.f;
+    UPROPERTY(EditAnywhere, Category="AI", meta=(ClampMin="100"))
+    float StopDistance = 250.f;
+    UPROPERTY(EditAnywhere, Category="AI", meta=(ClampMin="1"))
+    float TurnSpeed = 360.f;
+    UPROPERTY(VisibleInstanceOnly, Category="AI")
+    bool bAlerted = false;
     UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="1"))
     float MaxHealth = 100.f;
     UPROPERTY(EditAnywhere, Category="Combat", meta=(ClampMin="0"))
@@ -62,6 +75,28 @@ private:
     float DeathAge = 0.f;
     FVector DeathStartLocation = FVector::ZeroVector;
     FQuat DeathStartRotation = FQuat::Identity;
+    struct FLimbPose
+    {
+        TWeakObjectPtr<UStaticMeshComponent> Part;
+        FTransform Rest;
+        FVector Pivot;
+        float Side = 1.f;
+        bool bArm = false;
+    };
+    TArray<FLimbPose> Limbs;
+    TArray<FVector> Route;
+    int32 RouteIndex = 0;
+    float NextPlan = 0.f;
+    float GaitPhase = 0.f;
+    float GaitWeight = 0.f;
+    float SpeedFactor = 1.f;
+    float PlanInterval = .5f;
+    void CacheLimbs();
+    void AnimateWalk(float Distance, float DeltaSeconds);
+    void TickChase(float DeltaSeconds);
+    bool CanSeePlayer(const APawn* Target) const;
+    bool ClearPath(const FVector& From, const FVector& To, const APawn* IgnoreTarget) const;
+    void PlanRoute(const FVector& Goal, const APawn* Target);
     void BeginDeath();
     void RestoreHit();
     void ApplyMaterials();
