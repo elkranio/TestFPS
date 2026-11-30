@@ -136,7 +136,12 @@ class Mesh:
         return obj
 
 # Exterior 8 x 6 m, floor at 0.18, attic deck top at 3.20, ridge ~6.2.
-# Front is -X, vertical ladder is inside, attic opening is 1.5 x 1.5 m.
+# Front is -X. Layout R2: ladder at +X/+Y, clear entry and stove zone at +X/-Y.
+# Hatch bounds are shared by deck, joists and ladder (meters).
+HX0, HX1 = .85, 2.55
+HY0, HY1 = -.05, 1.55
+LX, LY = HX0+.11, (HY0+HY1)/2
+STOVE_X, STOVE_Y = 1.8, -1.1
 logs=Mesh('SM_Hut_Logs')
 for i in range(13):
     z=.31+i*.225; r=.137+random.uniform(-.004,.004)
@@ -148,6 +153,16 @@ for i in range(13):
     for y in (-3,3):
         segments=[(-4.18,4.18)] if not 4<=i<=8 else [(-4.18,.65),(1.85,4.18)]
         for a,b in segments: logs.log((a,y,z+.055),(b,y,z+.055),r)
+# Continuous bottom sill overlaps the floor and the raised side log courses.
+# Do not bridge the open doorway. The sill top is .27m, floor top .18m.
+for y in (-3,3):
+    logs.box((0,y,.13),(8.36,.28,.28),0,.006)
+    logs.collision((0,y,.13),(8.36,.28,.28))
+logs.box((4,0,.13),(.28,6.36,.28),1,.006)
+logs.collision((4,0,.13),(.28,6.36,.28))
+for y in (-1.89,1.89):
+    logs.box((-4,y,.13),(.28,2.58,.28),1,.006)
+    logs.collision((-4,y,.13),(.28,2.58,.28))
 # Gables, cut to roof slope; roof runs along X.
 for i in range(13):
     z=3.23+i*.22; half=3.0*(1-(z-3.12)/3.12)
@@ -172,12 +187,13 @@ def deck(x0,x1,y0,y1,z,step=.235):
     count=math.ceil((y1-y0)/step); w=(y1-y0)/count
     for i in range(count): floor.box(((x0+x1)/2,y0+(i+.5)*w,z),(x1-x0,w-.003,.14),0,.004)
     floor.collision(((x0+x1)/2,(y0+y1)/2,z),(x1-x0,y1-y0,.14))
-deck(-4,4,-3,3,.11)
-# Hatch X [-2.55,-1.05], Y [-.75,.75].
-deck(-3.87,3.87,-2.87,-.75,3.13)
-deck(-3.87,3.87,.75,2.87,3.13)
-deck(-3.87,-2.55,-.75,.75,3.13)
-deck(-1.05,3.87,-.75,.75,3.13)
+# Overlap the outer wall centerlines slightly; no visible perimeter gap.
+deck(-4.04,4.04,-3.04,3.04,.11)
+# Four independent strips leave the actual hatch free.
+deck(-3.94,3.94,-2.94,HY0,3.13)
+deck(-3.94,3.94,HY1,2.94,3.13)
+deck(-3.94,HX0,HY0,HY1,3.13)
+deck(HX1,3.94,HY0,HY1,3.13)
 
 trim=Mesh('SM_Hut_Trim')
 for x in (-4.16,-3.84):
@@ -187,7 +203,14 @@ for y in (-3.14,-2.86,2.86,3.14):
     for x in (.60,1.90): trim.box((x,y,1.78),(.12,.12,1.25),2)
     for z in (1.17,2.37): trim.box((1.25,y,z),(1.44,.12,.13),0)
 # Ceiling joists under loft; do not obstruct ladder hatch.
-for x in (-3.65,-2.8,-.8,.3,1.4,2.5,3.6): trim.box((x,0,2.98),(.16,5.8,.19),1)
+for x in (-3.65,-2.8,-1.7,-.6,.5,1.4,2.5,3.6):
+    # Split any joist crossing the new hatch, not just its centerline.
+    spans = [(-2.9,HY0),(HY1,2.9)] if x+.08>HX0 and x-.08<HX1 else [(-2.9,2.9)]
+    for a,b in spans:
+        trim.box((x,(a+b)/2,2.98),(.16,b-a,.19),1)
+# Header along each side of the opening, outside the clear hatch footprint.
+for x in (HX0-.08,HX1+.08):
+    trim.box((x,(HY0+HY1)/2,2.98),(.16,HY1-HY0,.19),1)
 # Small entry stoop (only 18 cm rise to floor).
 for i in range(6): trim.box((-4.48,-.72+i*.288,.07),(.86,.28,.14),0)
 trim.collision((-4.48,0,.07),(.86,1.72,.14))
@@ -215,10 +238,10 @@ for side in (-1,1):
 
 ladder=Mesh('SM_Hut_Ladder')
 # Strictly vertical: X constant, rails run Z, rungs run Y.
-for y in (-.43,.43): ladder.box((-2.44,y,1.97),(.10,.11,3.58),2)
-for i in range(11): ladder.box((-2.39,0,.39+i*.29),(.095,.86,.065),1)
+for y in (LY-.43,LY+.43): ladder.box((LX,y,1.97),(.10,.11,3.58),2)
+for i in range(11): ladder.box((LX+.05,LY,.39+i*.29),(.095,.86,.065),1)
 # rails as collision only, no invisible blocker across the hatch.
-for y in (-.43,.43): ladder.collision((-2.44,y,1.97),(.10,.11,3.58))
+for y in (LY-.43,LY+.43): ladder.collision((LX,y,1.97),(.10,.11,3.58))
 
 # Door held open for V1; separate static mesh, pivot at common origin until interaction pass.
 door=Mesh('SM_Hut_Door_Open')
@@ -232,10 +255,11 @@ metal.box((-5.07,.55,1.26),(.09,.07,.15),2)
 metal.beam((-5.07,.49,1.18),(-5.07,.49,1.34),.035,.035)
 
 stone=Mesh('SM_Hut_Chimney')
-for i in range(6): stone.box((1.8,1.1,5.05+i*.22),(.68,.60,.215),0,.006)
-stone.box((1.8,1.1,6.38),(.78,.70,.12),0)
+# Relocate chimney to the opposite half, above the future stove footprint.
+for i in range(6): stone.box((STOVE_X,STOVE_Y,5.05+i*.22),(.68,.60,.215),0,.006)
+stone.box((STOVE_X,STOVE_Y,6.38),(.78,.70,.12),0)
 # Small dark top opening modeled as a separate material mesh.
-metal.box((1.8,1.1,6.445),(.46,.39,.008),0,.001)
+metal.box((STOVE_X,STOVE_Y,6.445),(.46,.39,.008),0,.001)
 
 for group in (logs,floor,trim,roof,ladder,door,metal,stone): group.export()
 # Native Blender file for later manual inspection; no collision helpers in preview.

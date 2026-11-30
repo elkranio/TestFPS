@@ -4,6 +4,10 @@ import unreal
 
 MAP = '/Game/Shard/Lvl_Shard'
 DEST = '/Game/Shard/HutV1'
+# Keep the accepted meshes for rollback; bind revised meshes to existing actors.
+REV_DEST = DEST + '/LayoutR2'
+REVISED = {'SM_Hut_Logs', 'SM_Hut_Floors', 'SM_Hut_Trim', 'SM_Hut_Ladder',
+           'SM_Hut_Iron', 'SM_Hut_Chimney'}
 OUT = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir())) / 'Automation' / 'HutV1'
 LIB = unreal.EditorAssetLibrary
 EDIT = unreal.MaterialEditingLibrary
@@ -25,8 +29,8 @@ def save(asset):
         raise RuntimeError(f'Could not save {asset.get_path_name()}')
 
 
-def import_one(name, ext, cls, options=None):
-    package = DEST+'/'+name
+def import_one(name, ext, cls, options=None, dest=DEST):
+    package = dest+'/'+name
     existing = LIB.load_asset(package) if LIB.does_asset_exist(package) else None
     if existing is not None:
         if not isinstance(existing,cls): raise RuntimeError(f'Unexpected asset {package}')
@@ -34,7 +38,7 @@ def import_one(name, ext, cls, options=None):
     file = OUT/(name+ext)
     if not file.is_file(): raise RuntimeError(f'Missing {file}')
     task = unreal.AssetImportTask()
-    for key,value in dict(filename=str(file),destination_path=DEST,destination_name=name,
+    for key,value in dict(filename=str(file),destination_path=dest,destination_name=name,
                           automated=True,replace_existing=False,save=False).items():
         task.set_editor_property(key,value)
     if options is not None: task.set_editor_property('options',options)
@@ -107,10 +111,11 @@ def mesh(name, mat, needs_collision):
     for key,value in dict(combine_meshes=False,auto_generate_collision=False,one_convex_hull_per_ucx=True,
                           convert_scene=True,convert_scene_unit=True,generate_lightmap_u_vs=False).items():
         data.set_editor_property(key,value)
-    obj=import_one(name,'.fbx',unreal.StaticMesh,opt)
+    obj=import_one(name,'.fbx',unreal.StaticMesh,opt,
+                   dest=REV_DEST if name in REVISED else DEST)
     obj.set_material(0,mat)
     count=unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).get_simple_collision_count(obj)
-    if needs_collision and count < 1:
+    if needs_collision and (name in REVISED or count < 1):
         # Static architecture only: use render triangles rather than a single
         # convex hull (which would seal the doorway and attic hatch).
         body = obj.get_editor_property('body_setup')
@@ -121,7 +126,7 @@ def mesh(name, mat, needs_collision):
         obj.set_editor_property('body_setup', body)
         if obj.get_editor_property('body_setup').get_editor_property('collision_trace_flag') != flag:
             raise RuntimeError(f'{name}: complex collision fallback failed')
-        unreal.log_warning(f'[HutV1] {name}: no UCX; using complex collision for static geometry')
+        unreal.log(f'[HutV1] {name}: using complex collision for static geometry')
     save(obj)
     unreal.log(f'[HutV1] {name}: {count} simple collision shapes')
     return obj
@@ -135,10 +140,20 @@ def build():
     current=actors.get_all_level_actors()
     guides=[a for a in current if a.get_actor_label()=='Guide_Hut_Origin']
     if len(guides)!=1: raise RuntimeError('Expected exactly one Guide_Hut_Origin')
-    if any(a.get_actor_label().startswith('HutV1_') for a in current):
-        raise RuntimeError('HutV1 already present; refusing to duplicate actors')
+    expected = {'HutV1_'+name.removeprefix('SM_Hut_') for name in GROUPS}
+    existing = {}
+    for actor in current:
+        label = actor.get_actor_label()
+        if not label.startswith('HutV1_'): continue
+        if label not in expected or label in existing or not isinstance(actor,unreal.StaticMeshActor):
+            raise RuntimeError(f'Unexpected or duplicate hut actor: {label}')
+        existing[label] = actor
+    if existing and set(existing) != expected:
+        raise RuntimeError('Incomplete hut actor set; refusing to modify map')
     origin=guides[0].get_actor_location()
     if not LIB.does_directory_exist(DEST) and not LIB.make_directory(DEST): raise RuntimeError(f'Cannot create {DEST}')
+    if not LIB.does_directory_exist(REV_DEST) and not LIB.make_directory(REV_DEST):
+        raise RuntimeError(f'Cannot create {REV_DEST}')
     # Keep the legacy FBX path so the options and UCX naming are honored.
     world=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     unreal.SystemLibrary.execute_console_command(world,'Interchange.FeatureFlags.Import.FBX 0')
@@ -158,21 +173,33 @@ def build():
     if not (550 < min(size.x,size.y) < 710 and 750 < max(size.x,size.y) < 920 and 500 < size.z < 660):
         raise RuntimeError(f'Unexpected imported shell dimensions (cm): {size}')
     spawned=[]
+    rebound=[]
     try:
         for name,obj in meshes.items():
-            actor=actors.spawn_actor_from_class(unreal.StaticMeshActor,origin,unreal.Rotator())
-            if actor is None: raise RuntimeError(f'Cannot spawn {name}')
-            spawned.append(actor)
-            actor.set_actor_label('HutV1_'+name.removeprefix('SM_Hut_'))
+            label='HutV1_'+name.removeprefix('SM_Hut_')
+            actor=existing.get(label)
+            if actor is None:
+                actor=actors.spawn_actor_from_class(unreal.StaticMeshActor,origin,unreal.Rotator())
+                if actor is None: raise RuntimeError(f'Cannot spawn {name}')
+                spawned.append(actor)
+                actor.set_actor_label(label)
+            elif name not in REVISED:
+                continue
             comp=actor.get_editor_property('static_mesh_component')
+            if label in existing:
+                rebound.append((comp,comp.get_editor_property('static_mesh')))
             comp.set_static_mesh(obj)
-            comp.set_collision_profile_name('BlockAll' if GROUPS[name][1] else 'NoCollision')
+            if comp.get_editor_property('static_mesh') != obj:
+                raise RuntimeError(f'Could not assign {name}')
+            if label not in existing:
+                comp.set_collision_profile_name('BlockAll' if GROUPS[name][1] else 'NoCollision')
         if not level.save_current_level(): raise RuntimeError('Could not save Shard level')
     except Exception:
+        for comp,previous in reversed(rebound): comp.set_static_mesh(previous)
         for actor in reversed(spawned): actors.destroy_actor(actor)
         raise
     (OUT/'unreal.ok').write_text(MAP+'\n',encoding='utf-8')
-    unreal.log('[HutV1] HUT OK: '+MAP)
+    unreal.log('[HutV1] HUT LAYOUT R2 OK: '+MAP)
 
 
 build()

@@ -1,0 +1,22 @@
+# TestFPS / Shard Escape
+
+Small disposable Unreal Engine training prototype. The goal is to learn the engine and an AI-assisted iteration pipeline, not to build the production game.
+
+**Start here:** [Current state, workflow and next atom](Docs/STATUS.md). Read this file and the current repository HEAD before continuing in a new conversation.
+
+## Local workflow
+
+UE 5.8.4, Windows, Git Bash; branch `master`. Local example: `E:\UE\TestFPS`. C++ gameplay, Python editor automation, Blender Python for generated meshes. No gameplay Blueprint graphs; tuning via editable native Actors or text configuration. Public repository: only include assets we may redistribute.
+
+```bash
+bash Tools/ue.sh info
+bash Tools/ue.sh build
+bash Tools/ue.sh editor /Game/Shard/Lvl_Shard
+bash Tools/ue.sh hut
+```
+
+Close Unreal before building or running asset automation. `hut` regenerates the model and imports it into the existing Shard map; do not run the one-time `shard` generator on an existing map. `BLENDER_EXE` and `UE_ROOT` override discovery if necessary. Generated intermediate files live under `Saved/`; commit source scripts and accepted UE assets/maps (Git LFS).
+
+## Handoff rule
+
+Every delivered implementation, fix, or material design decision must update `Docs/STATUS.md` (and this README if commands change) in the same patch/commit. Keep it current rather than appending endless logs. Record the last known green baseline, pending verification, precise next action and relevant files. A green is only confirmed after actual user testing. In a new chat inspect HEAD and this document, reconcile pending acceptance with the latest commit/user report, then continue from there. Keep private conversation content out of the repo.
