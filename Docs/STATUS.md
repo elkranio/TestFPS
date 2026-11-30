@@ -2,9 +2,9 @@
 
 ## Handoff
 
-- Last user-confirmed working baseline: `031413e` (`master`), Hut V1 imported into Shard, walkable interior shown in game. Two defects reported: entry blocked visually by ladder, visible floor-to-wall light gaps.
-- Current delivered atom: **UE-01D.2 — Hut layout R2**. Pending local `hut` run and visual/collision acceptance; do not call green before user confirms.
-- Next after acceptance: UE-01F — interaction trace/prompt, open/close door, vertical ladder traversal via E (both directions). Then basic pickup/drop and the quest systems. No need to restart planning.
+- Last green baseline: `0f38432` (`master`), Shard with Hut layout R2 pushed; ladder moved deeper, sill/floor overlap and stove zone reserved. User approved proceeding to both interactions.
+- Current delivered atom: **UE-01E — Hut interaction**. Build and install on the existing map, then verify in Play. Not green until user confirms actual door/ladder behavior.
+- Next: tune any interaction defects; after green add pickup/drop (matches and axe in loft), then the stove, quest/dialogue and weapon/combat loop. Remove obsolete assets only after verifying references.
 
 ## Working setup
 
@@ -15,10 +15,17 @@
 
 ## Current house
 
-- Mid-poly 8 x 6 m shell, log courses, roof shingles, door/windows/frames, timber floor, loft and vertical ladder; original procedural wood texture set. Door fixed open, ladder decorative, no stove/furniture yet. Chimney outside is a placeholder, not connected to a stove or actual flue.
+- Mid-poly 8 x 6 m shell, log courses, roof shingles, door/windows/frames, timber floor, loft and vertical ladder; original procedural wood texture set. Door and ladder were static in R2; UE-01E adds their native interaction actors. No stove/furniture yet. Chimney outside is a placeholder, not connected to a stove or actual flue.
 - R2 moves the ladder/hatch deeper inside (+X, +Y in Blender model coordinates); actual opening X=.85..2.55 m, Y=-.05..1.55 m, ladder X=.96, Y=.75 m. Attic floor top 3.20 m. Split joists around hatch. Reserve stove space opposite ladder, chimney at X=1.8, Y=-1.1 m. Imported axis mapping should be checked in editor. Front entrance at X=-4 m. Continuous bottom sills and a floor overlap close previous gaps; doorway remains open.
-- R2 meshes imported into `/Game/Shard/HutV1/LayoutR2`, existing HutV1 actors rebound rather than duplicated. Original six mesh assets remain for rollback; remove unreferenced originals only after acceptance. Static revised blocking meshes explicitly use complex collision as simple; original UCX import was missing for at least Logs. Door will need separate pivot and simple collision for motion. Roof and door geometry unchanged. Materials unchanged.
-- Acceptance: `bash Tools/ue.sh hut` then `bash Tools/ue.sh editor /Game/Shard/Lvl_Shard`. Walk through entry, verify ladder is deeper and vertical, inspect hatch/joists (editor camera is fine), verify no light gaps along all wall/floor seams, check wall and floor collision. Verify stove zone free. Commit map, assets and docs after green.
+- R2 meshes imported into `/Game/Shard/HutV1/LayoutR2`, existing HutV1 actors rebound rather than duplicated. Original six mesh assets remain for rollback; remove unreferenced originals only after acceptance. Static revised blocking meshes explicitly use complex collision as simple; original UCX import was missing for at least Logs. UE-01E gives the door a native hinge and box collision; original render mesh remains. Roof and door geometry unchanged. Materials unchanged apart from a focus overlay.
+- Do not run legacy `hut` after installing interactions; it now refuses to rebind a map with the interaction actors. `hut-interactions` generates and imports only the new hardware/cap assets into `/Game/Shard/HutV1/Interactions` and installs the native actors, keeping the R2 map and other meshes. Rerun on a complete installed map is a no-op for placement.
+
+## UE-01E implementation and acceptance
+
+- `Source/TestFPS/Native/NativeHutInteraction.*`: abstract native interactable base, `NativeHutDoor`, `NativeHutLadder`. Controller performs camera visibility trace (250 cm), E action and focus; HUD displays prompt. Focus uses a translucent cyan overlay (not a silhouette post-process); cyan reticle/prompt remain if material creation fails. No Blueprint gameplay.
+- `Interaction_Door`: open outward only, default 100 degrees / 0.4 s, starts open. Runtime pivot derived from actual imported bounds and attached leaf + split hardware. Simple box collision. Per-step capsule clearance, swept push toward closest safe side, pause if obstruction prevents safe movement. No guaranteed push through other geometry. Test inside/outside opening, closing in doorway on both sides, walk into closing leaf, and repeat E.
+- `Interaction_Ladder`: vertical automatic climb and descend from aimed activation, ground-only start, direct or either-side bypass via capsule-checked waypoints. Defaults climb 150 cm/s, align 250 cm/s, top floor 320 cm, bottom 18 cm. Locks movement/look during travel, restores after exit or blocked path. Test from both sides on ground, at top rails, repeatedly up/down, and confirm control returns. No climb animation/IK. Path offsets editable in Details. Geometry clearance and motion still need local verification.
+- Run with editor closed: `bash Tools/ue.sh build && bash Tools/ue.sh hut-interactions`; then `bash Tools/ue.sh editor /Game/Shard/Lvl_Shard`. Confirm the two native Actors and hardware in Outliner, prompt/tint, collision and full round trip. Save/push assets, map, source and docs after green. Local UE/Blender execution has not been performed by assistant.
 
 ## Scenario / scope (agreed)
 

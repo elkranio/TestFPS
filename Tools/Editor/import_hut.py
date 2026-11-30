@@ -138,6 +138,8 @@ def build():
     actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     if not level.load_level(MAP): raise RuntimeError(f'Cannot load {MAP}')
     current=actors.get_all_level_actors()
+    if any(a.get_actor_label() in ("Interaction_Door", "Interaction_Ladder") for a in current):
+        raise RuntimeError("Hut interactions installed; use hut-interactions for setup, not legacy hut importer")
     guides=[a for a in current if a.get_actor_label()=='Guide_Hut_Origin']
     if len(guides)!=1: raise RuntimeError('Expected exactly one Guide_Hut_Origin')
     expected = {'HutV1_'+name.removeprefix('SM_Hut_') for name in GROUPS}

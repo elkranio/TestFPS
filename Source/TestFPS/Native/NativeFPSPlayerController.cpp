@@ -1,5 +1,8 @@
 #include "NativeFPSPlayerController.h"
 #include "NativeFPSCharacter.h"
+#include "NativeHutInteraction.h"
+#include "EngineUtils.h"
+#include "Engine/World.h"
 #include "NativeFPSPlayerSettings.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -67,6 +70,7 @@ void ANativeFPSPlayerController::SetupInputComponent()
     Input->BindAction(Jump, ETriggerEvent::Completed, this, &ANativeFPSPlayerController::StopJump);
     Input->BindAction(Jump, ETriggerEvent::Canceled, this, &ANativeFPSPlayerController::StopJump);
 
+    Input->BindAction(MakeAction(EKeys::E, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::UseFocused);
     Subsystem->AddMappingContext(MappingContext, 0);
     UE_LOG(LogTemp, Display, TEXT("NativeFPS: runtime input mapping ready"));
 }
@@ -87,6 +91,8 @@ void ANativeFPSPlayerController::RemoveMapping()
 
 void ANativeFPSPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    if (FocusedActor.IsValid()) FocusedActor->SetFocused(false);
+    FocusedActor.Reset();
     RemoveMapping();
     Super::EndPlay(EndPlayReason);
 }
@@ -98,6 +104,7 @@ void ANativeFPSPlayerController::MoveLeft()     { Move(0.0f, -1.0f); }
 
 void ANativeFPSPlayerController::Move(float Forward, float Right)
 {
+    if (bTraversalLocked) return;
     if (ANativeFPSCharacter* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
     {
         const FRotator YawOnly(0.0f, GetControlRotation().Yaw, 0.0f);
@@ -108,7 +115,7 @@ void ANativeFPSPlayerController::Move(float Forward, float Right)
 
 void ANativeFPSPlayerController::Look(const FInputActionValue& Value)
 {
-    if (!GetPawn() || IsLookInputIgnored())
+    if (bTraversalLocked || !GetPawn() || IsLookInputIgnored())
     {
         return;
     }
@@ -123,6 +130,7 @@ void ANativeFPSPlayerController::Look(const FInputActionValue& Value)
 
 void ANativeFPSPlayerController::StartSprint()
 {
+    if (bTraversalLocked) return;
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) { ControlledCharacter->SetSprinting(true); }
 }
 
@@ -133,10 +141,70 @@ void ANativeFPSPlayerController::StopSprint()
 
 void ANativeFPSPlayerController::StartJump()
 {
+    if (bTraversalLocked) return;
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) { ControlledCharacter->Jump(); }
 }
 
 void ANativeFPSPlayerController::StopJump()
 {
     if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn())) { ControlledCharacter->StopJumping(); }
+}
+
+void ANativeFPSPlayerController::PlayerTick(float DeltaTime)
+{
+    Super::PlayerTick(DeltaTime);
+    if (IsLocalPlayerController() && GetWorld()) UpdateFocus();
+}
+
+void ANativeFPSPlayerController::UpdateFocus()
+{
+    ANativeInteractable* NewFocus = nullptr;
+    const auto* ControlledPawn = Cast<ANativeFPSCharacter>(GetPawn());
+    if (!bTraversalLocked && IsValid(ControlledPawn) && GetWorld())
+    {
+        FVector Eye; FRotator View;
+        GetPlayerViewPoint(Eye, View);
+        FHitResult Hit;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(FPSInteraction),false,ControlledPawn);
+        if (GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+View.Vector()*InteractionRange,ECC_Visibility,Params))
+        {
+            for (TActorIterator<ANativeInteractable> It(GetWorld()); It; ++It)
+            {
+                if (It->MatchesHit(Hit.GetActor()) && !It->GetPrompt(ControlledPawn).IsEmpty())
+                { NewFocus = *It; break; }
+            }
+        }
+    }
+    if (FocusedActor.Get() != NewFocus)
+    {
+        if (FocusedActor.IsValid()) FocusedActor->SetFocused(false);
+        FocusedActor = NewFocus;
+        if (NewFocus) NewFocus->SetFocused(true);
+    }
+}
+
+void ANativeFPSPlayerController::UseFocused()
+{
+    if (bTraversalLocked) return;
+    UpdateFocus();
+    if (FocusedActor.IsValid()) FocusedActor->Interact(this);
+}
+
+void ANativeFPSPlayerController::SetTraversalLocked(bool bLocked)
+{
+    bTraversalLocked = bLocked;
+    UpdateFocus();
+}
+
+void ANativeFPSPlayerController::ShowInteractionNotice(const FString& Notice)
+{
+    InteractionNotice = Notice;
+    NoticeUntil = GetWorld()->GetTimeSeconds()+1.8;
+}
+
+FString ANativeFPSPlayerController::GetInteractionPrompt() const
+{
+    if (GetWorld() && GetWorld()->GetTimeSeconds()<NoticeUntil) return InteractionNotice;
+    if (bTraversalLocked) return TEXT("");
+    return FocusedActor.IsValid() ? FocusedActor->GetPrompt(Cast<ANativeFPSCharacter>(GetPawn())) : FString();
 }

@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut')]
+    [ValidateSet('info', 'build', 'editor', 'game', 'sandbox', 'shard', 'hut', 'hut-interactions')]
     [string]$Action = 'info',
     [string]$Map = ''
 )
@@ -88,7 +88,7 @@ switch ($Action) {
     'game' {
         Start-Process -FilePath $editor -ArgumentList (('"{0}"' -f $project) + $mapArg + ' -game -log') -WorkingDirectory (Split-Path -Parent $project)
     }
-    'hut' {
+    { $_ -in @('hut', 'hut-interactions') } {
         if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {
             throw 'Close Unreal Editor before importing Hut V1.'
         }
@@ -112,7 +112,7 @@ switch ($Action) {
             throw 'Blender not found. Set BLENDER_EXE to the full path of blender.exe.'
         }
         $blenderMarker = Join-Path $out 'blender.ok'
-        $ueMarker = Join-Path $out 'unreal.ok'
+        $ueMarker = Join-Path $out $(if ($Action -eq 'hut-interactions') { 'interactions.ok' } else { 'unreal.ok' })
         foreach ($marker in @($blenderMarker, $ueMarker)) {
             if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
         }
@@ -121,13 +121,13 @@ switch ($Action) {
         & $blender --background --factory-startup --python-exit-code 1 --python $modelScript
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $blenderMarker)) { throw 'Blender Hut V1 generation failed.' }
         $cmdEditor = Join-Path $engine 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
-        $script = Join-Path $PSScriptRoot 'Editor\import_hut.py'
+        $script = Join-Path $PSScriptRoot $(if ($Action -eq 'hut-interactions') { 'Editor\setup_hut_interactions.py' } else { 'Editor\import_hut.py' })
         $editorArgs = '"{0}" -ExecutePythonScript="{1}" -unattended -nosplash -NoSound -stdout -FullStdOutLogOutput' -f $project, $script
         $process = Start-Process -FilePath $cmdEditor -ArgumentList $editorArgs -WorkingDirectory $projectDir -Wait -PassThru -NoNewWindow
         if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $ueMarker)) {
             throw "Hut import failed (exit $($process.ExitCode)). See Saved/Logs/TestFPS.log."
         }
-        Write-Host 'HUT OK: /Game/Shard/Lvl_Shard'
+        if ($Action -eq 'hut-interactions') { Write-Host 'HUT INTERACTIONS OK: /Game/Shard/Lvl_Shard' } else { Write-Host 'HUT OK: /Game/Shard/Lvl_Shard' }
     }
     { $_ -in @('sandbox', 'shard') } {
         if (Get-Process -Name UnrealEditor, UnrealEditor-Cmd -ErrorAction SilentlyContinue) {

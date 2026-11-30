@@ -12,10 +12,10 @@ UE 5.8.4, Windows, Git Bash; branch `master`. Local example: `E:\UE\TestFPS`. C+
 bash Tools/ue.sh info
 bash Tools/ue.sh build
 bash Tools/ue.sh editor /Game/Shard/Lvl_Shard
-bash Tools/ue.sh hut
+bash Tools/ue.sh hut-interactions
 ```
 
-Close Unreal before building or running asset automation. `hut` regenerates the model and imports it into the existing Shard map; do not run the one-time `shard` generator on an existing map. `BLENDER_EXE` and `UE_ROOT` override discovery if necessary. Generated intermediate files live under `Saved/`; commit source scripts and accepted UE assets/maps (Git LFS).
+Close Unreal before building or running asset automation. `hut-interactions` installs the native door and ladder on the accepted R2 map after a successful C++ build. Do not run legacy `hut` on an interaction-enabled map, or the one-time `shard` generator on an existing map. `BLENDER_EXE` and `UE_ROOT` override discovery if necessary. Generated intermediate files live under `Saved/`; commit source scripts and accepted UE assets/maps (Git LFS).
 
 ## Handoff rule
 

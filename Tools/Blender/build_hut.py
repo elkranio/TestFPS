@@ -249,19 +249,29 @@ for i in range(6): door.box((-4.16-(i+.5)*1.10/6,.65,1.27),(1.10/6-.003,.075,2.1
 for z in (.63,1.84): door.box((-4.71,.60,z),(1.10,.06,.15),0)
 door.collision((-4.71,.65,1.27),(1.10,.10,2.12))
 
-metal=Mesh('SM_Hut_Iron')
+metal=Mesh('SM_Hut_DoorHardware')
 for z in (.65,1.86): metal.box((-4.53,.55,z),(.65,.035,.065),0,.004)
 metal.box((-5.07,.55,1.26),(.09,.07,.15),2)
 metal.beam((-5.07,.49,1.18),(-5.07,.49,1.34),.035,.035)
 
+cap=Mesh('SM_Hut_ChimneyCap')
 stone=Mesh('SM_Hut_Chimney')
 # Relocate chimney to the opposite half, above the future stove footprint.
 for i in range(6): stone.box((STOVE_X,STOVE_Y,5.05+i*.22),(.68,.60,.215),0,.006)
 stone.box((STOVE_X,STOVE_Y,6.38),(.78,.70,.12),0)
 # Small dark top opening modeled as a separate material mesh.
-metal.box((STOVE_X,STOVE_Y,6.445),(.46,.39,.008),0,.001)
+cap.box((STOVE_X,STOVE_Y,6.445),(.46,.39,.008),0,.001)
 
-for group in (logs,floor,trim,roof,ladder,door,metal,stone): group.export()
+# Retain the legacy combined iron export for pre-interaction maps.
+legacy=Mesh('SM_Hut_Iron')
+for group in (metal,cap):
+    offset=len(legacy.verts)
+    legacy.verts.extend(group.verts)
+    for face,uv,smooth in zip(group.faces,group.uvs,group.smooth):
+        legacy.face([i+offset for i in face],uv,smooth)
+for group in (logs,floor,trim,roof,ladder,door,stone,metal,cap): group.export()
+legacy_obj=legacy.export()
+bpy.data.objects.remove(legacy_obj,do_unlink=True)
 # Native Blender file for later manual inspection; no collision helpers in preview.
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'HutV1.blend'))
 (OUT/'blender.ok').write_text('HUT V1\n',encoding='utf-8')
