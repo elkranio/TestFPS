@@ -14,9 +14,10 @@ bash Tools/ue.sh build
 bash Tools/ue.sh editor /Game/Shard/Lvl_Shard
 bash Tools/ue.sh hut-interactions
 bash Tools/ue.sh shade
+bash Tools/ue.sh stove
 ```
 
-Close Unreal before building or running asset automation. `hut-interactions` installs the native door and ladder on the accepted R2 map after a successful C++ build. `shade` generates/imports the procedural Shade NPC on the existing Shard after a successful C++ build. Do not run legacy `hut` on an interaction-enabled map, or the one-time `shard` generator on an existing map. `BLENDER_EXE` and `UE_ROOT` override discovery if necessary. Generated intermediate files live under `Saved/`; commit source scripts and accepted UE assets/maps (Git LFS).
+Close Unreal before building or running asset automation. `hut-interactions` installs the native door and ladder on the accepted R2 map after a successful C++ build. `shade` generates/imports the procedural Shade NPC on the existing Shard after a successful C++ build. `stove` generates/imports Stove V0 and installs its native actor after a successful C++ build. Do not run legacy `hut` on an interaction-enabled map, or the one-time `shard` generator on an existing map. `BLENDER_EXE` and `UE_ROOT` override discovery if necessary. Generated intermediate files live under `Saved/`; commit source scripts and accepted UE assets/maps (Git LFS).
 
 ## Handoff rule
 
