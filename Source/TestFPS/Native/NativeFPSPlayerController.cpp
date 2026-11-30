@@ -71,6 +71,7 @@ void ANativeFPSPlayerController::SetupInputComponent()
     Input->BindAction(Jump, ETriggerEvent::Canceled, this, &ANativeFPSPlayerController::StopJump);
 
     Input->BindAction(MakeAction(EKeys::E, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::UseFocused);
+    Input->BindAction(MakeAction(EKeys::F, EInputActionValueType::Boolean), ETriggerEvent::Started, this, &ANativeFPSPlayerController::ToggleFlashlight);
     Subsystem->AddMappingContext(MappingContext, 0);
     UE_LOG(LogTemp, Display, TEXT("NativeFPS: runtime input mapping ready"));
 }
@@ -181,6 +182,13 @@ void ANativeFPSPlayerController::UpdateFocus()
         FocusedActor = NewFocus;
         if (NewFocus) NewFocus->SetFocused(true);
     }
+}
+
+void ANativeFPSPlayerController::ToggleFlashlight()
+{
+    // Also available during automatic ladder traversal.
+    if (auto* ControlledCharacter = Cast<ANativeFPSCharacter>(GetPawn()))
+        ControlledCharacter->ToggleFlashlight();
 }
 
 void ANativeFPSPlayerController::UseFocused()

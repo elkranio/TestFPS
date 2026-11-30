@@ -263,9 +263,8 @@ bool ANativeHutLadder::BuildRoute(ANativeFPSCharacter* Pawn)
     FString FirstBlock, LastBlock;
     int32 Attempts = 0;
     Route.Reset();
-    // The hatch is 170 x 160 cm. Shift the climbing line slightly across its
-    // width if necessary. At loft height the pitched roof makes the old fixed
-    // forward-only exit fragile; also try exits onto either side of the hatch.
+    // Prefer the centered climbing line, even if an offset route is shorter.
+    // Try side exits at each offset before falling back to an off-center line.
     for (const float Offset : {0.f,-25.f,25.f,-35.f,35.f})
     {
         FVector Low = Base+Forward*RailOffset+Side*Offset; Low.Z = Lower;
@@ -312,6 +311,7 @@ bool ANativeHutLadder::BuildRoute(ANativeFPSCharacter* Pawn)
                 if (bClear && Length < Best) { Best = Length; Route = Candidate; }
             }
         }
+        if (!Route.IsEmpty()) break; // offsets are fallback, not a shortcut
     }
     if (Route.IsEmpty())
     {
@@ -351,7 +351,16 @@ void ANativeHutLadder::Tick(float DeltaSeconds)
     const bool bVertical = FMath::Abs(Delta.Z)>10.f && Delta.Size2D()<2.f;
     const float Speed = bVertical ? ClimbSpeed : AlignSpeed;
     const FVector Next = FMath::VInterpConstantTo(Pos,Target,DeltaSeconds,Speed);
-    const FRotator Facing(bVertical ? (bDescending?-10.f:10.f):0.f,(-GetActorForwardVector()).Rotation().Yaw,0.f);
+    // Look at the middle of the rails even on a fallback lateral route.
+    float FacingYaw = (-GetActorForwardVector()).Rotation().Yaw;
+    if (bVertical && IsValid(VisualActor))
+    {
+        FVector RailCenter, RailExtent;
+        VisualActor->GetActorBounds(false, RailCenter, RailExtent);
+        const FVector ToRails = (RailCenter - Pos).GetSafeNormal2D();
+        if (!ToRails.IsNearlyZero()) FacingYaw = ToRails.Rotation().Yaw;
+    }
+    const FRotator Facing(bVertical ? (bDescending?-10.f:10.f):0.f,FacingYaw,0.f);
     Player->SetControlRotation(FMath::RInterpTo(Player->GetControlRotation(),Facing,DeltaSeconds,7.f));
     FHitResult Hit;
     Pawn->SetActorLocation(Next,true,&Hit);

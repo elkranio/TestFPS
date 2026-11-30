@@ -5,6 +5,7 @@
 #include "NativeFPSCharacter.generated.h"
 
 class UCameraComponent;
+class USpotLightComponent;
 
 UCLASS(Config=Game)
 class TESTFPS_API ANativeFPSCharacter : public ACharacter
@@ -14,6 +15,7 @@ class TESTFPS_API ANativeFPSCharacter : public ACharacter
 public:
     ANativeFPSCharacter();
     void SetSprinting(bool bSprinting);
+    void ToggleFlashlight();
 
 protected:
     virtual void BeginPlay() override;
@@ -21,6 +23,9 @@ protected:
 private:
     UPROPERTY(VisibleAnywhere, Category="Camera")
     TObjectPtr<UCameraComponent> FirstPersonCamera;
+
+    UPROPERTY(VisibleAnywhere, Category="Flashlight")
+    TObjectPtr<USpotLightComponent> Flashlight;
 
     UPROPERTY(Config, EditDefaultsOnly, Category="Movement")
     float WalkSpeed = 200.0f;

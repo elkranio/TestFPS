@@ -34,4 +34,16 @@ public:
 
     UPROPERTY(EditAnywhere, Category="FPS|Mouse")
     bool bInvertMouseY = false;
+
+    UPROPERTY(EditAnywhere, Category="FPS|Flashlight", meta=(ClampMin="0", UIMax="5000", Units="lm"))
+    float FlashlightIntensity = 900.f;
+
+    UPROPERTY(EditAnywhere, Category="FPS|Flashlight", meta=(ClampMin="100", UIMax="5000", Units="cm"))
+    float FlashlightRange = 1800.f;
+
+    UPROPERTY(EditAnywhere, Category="FPS|Flashlight", meta=(ClampMin="0", ClampMax="80", Units="deg"))
+    float FlashlightInnerAngle = 18.f;
+
+    UPROPERTY(EditAnywhere, Category="FPS|Flashlight", meta=(ClampMin="5", ClampMax="80", Units="deg"))
+    float FlashlightOuterAngle = 38.f;
 };

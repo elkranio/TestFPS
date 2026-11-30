@@ -34,6 +34,7 @@ private:
     float InteractionRange = 250.f;
     void UpdateFocus();
     void UseFocused();
+    void ToggleFlashlight();
     UPROPERTY(Transient)
     TObjectPtr<UInputMappingContext> MappingContext;
 

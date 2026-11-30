@@ -2,6 +2,7 @@
 #include "NativeFPSPlayerSettings.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 ANativeFPSCharacter::ANativeFPSCharacter()
@@ -15,6 +16,18 @@ ANativeFPSCharacter::ANativeFPSCharacter()
     FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
     FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
     FirstPersonCamera->bUsePawnControlRotation = true;
+
+    Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
+    Flashlight->SetupAttachment(FirstPersonCamera);
+    Flashlight->SetRelativeLocation(FVector(3.f, 0.f, -8.f));
+    Flashlight->SetMobility(EComponentMobility::Movable);
+    Flashlight->SetIntensityUnits(ELightUnits::Lumens);
+    Flashlight->SetIntensity(900.f);
+    Flashlight->SetAttenuationRadius(1800.f);
+    Flashlight->SetInnerConeAngle(18.f);
+    Flashlight->SetOuterConeAngle(38.f);
+    Flashlight->SetCastShadows(true);
+    Flashlight->SetVisibility(false);
 
     UCharacterMovementComponent* Movement = GetCharacterMovement();
     Movement->bOrientRotationToMovement = false;
@@ -33,6 +46,12 @@ void ANativeFPSCharacter::BeginPlay()
         JumpSpeed = Settings->JumpSpeed;
         EyeHeight = Settings->EyeHeight;
         FieldOfView = Settings->FieldOfView;
+        Flashlight->SetIntensity(FMath::Max(0.f, Settings->FlashlightIntensity));
+        Flashlight->SetAttenuationRadius(FMath::Max(100.f, Settings->FlashlightRange));
+        const float OuterAngle = FMath::Clamp(Settings->FlashlightOuterAngle, 5.f, 80.f);
+        Flashlight->SetInnerConeAngle(0.f);
+        Flashlight->SetOuterConeAngle(OuterAngle);
+        Flashlight->SetInnerConeAngle(FMath::Clamp(Settings->FlashlightInnerAngle, 0.f, OuterAngle));
         UE_LOG(LogTemp, Display, TEXT("NativeFPS: movement and camera settings from level actor"));
     }
     SetSprinting(false);
@@ -40,6 +59,11 @@ void ANativeFPSCharacter::BeginPlay()
     GetCharacterMovement()->JumpZVelocity = FMath::Max(0.0f, JumpSpeed);
     FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, FMath::Clamp(EyeHeight, -80.0f, 90.0f)));
     FirstPersonCamera->SetFieldOfView(FMath::Clamp(FieldOfView, 60.0f, 120.0f));
+}
+
+void ANativeFPSCharacter::ToggleFlashlight()
+{
+    Flashlight->SetVisibility(!Flashlight->IsVisible());
 }
 
 void ANativeFPSCharacter::SetSprinting(bool bSprinting)
